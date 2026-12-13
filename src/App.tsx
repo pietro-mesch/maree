@@ -1,0 +1,44 @@
+import { Suspense, useEffect, useState } from "react"
+import { topics } from "./topics"
+
+// Hash routing (#/tides) works on GitHub Pages without any server config.
+function useHashRoute() {
+  const get = () => window.location.hash.replace(/^#\/?/, "")
+  const [route, setRoute] = useState(get)
+  useEffect(() => {
+    const onChange = () => {
+      setRoute(get())
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener("hashchange", onChange)
+    return () => window.removeEventListener("hashchange", onChange)
+  }, [])
+  return route
+}
+
+export default function App() {
+  const route = useHashRoute()
+  const topic = topics.find((t) => t.slug === route) ?? (topics.length === 1 ? topics[0] : undefined)
+
+  if (topic) {
+    return (
+      <Suspense fallback={<div className="loading">Loading…</div>}>
+        <topic.Component />
+      </Suspense>
+    )
+  }
+
+  return (
+    <main className="home">
+      <h1>Explainers</h1>
+      <ul>
+        {topics.map((t) => (
+          <li key={t.slug}>
+            <a href={`#/${t.slug}`}>{t.title}</a>
+            <p>{t.summary}</p>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
