@@ -1,23 +1,36 @@
 import { useState } from "react"
 import { Circle, Text, Theme } from "mafs"
-import { Diagram, Scene, Shot, cameraAt, makeView, placeScene, useSimTime } from "../../engine"
+import {
+  Diagram, EARTH_RADIUS_KM, Scene, Shot, StarfieldFile, Starfield, cameraAt, dateAfter, daysSinceJ2000,
+  earthHeliocentric, loadStars, makeView, moonGeocentric, useSimTime,
+} from "../../engine"
+import starfield from "../../data/starfield.json"
 import { polar } from "./model"
 import { colors } from "./theme"
 
 /**
- * Sun, Earth and Moon at true scale, shown through a camera that can squash distances.
- * World units: Earth radii. Time: days.
+ * Sun, Earth and Moon at true scale and in their real positions, over the real sky, shown
+ * through a camera that can squash distances and ride along with a rotating system.
+ * World units: Earth radii. Time: days since EPOCH.
  */
 
-const AU = 23_481 // Earth–Sun distance in Earth radii
-const LUNAR = 60.27 // Earth–Moon distance in Earth radii
-const YEAR = 365.256 // days
-const MONTH = 27.32 // sidereal month, days
+/** Day 0 of the simulation. The bodies start where they really were at this moment. */
+const EPOCH = "2027-01-01T00:00:00Z"
+const N0 = daysSinceJ2000(EPOCH)
 
+const STARS = loadStars(starfield as StarfieldFile)
+
+// Masses in Earth masses: with them, the Earth and Moon orbit their shared barycentre.
 const scene: Scene = {
-  sun: { radius: 109.2 },
-  earth: { parent: "sun", radius: 1, at: (t) => polar(AU, (2 * Math.PI * t) / YEAR) },
-  moon: { parent: "earth", radius: 0.2727, at: (t) => polar(LUNAR, (2 * Math.PI * t) / MONTH + 1) },
+  sun: { radius: 695_700 / EARTH_RADIUS_KM, mass: 332_946 },
+  earth: {
+    parent: "sun", radius: 1, mass: 1,
+    at: (t) => { const e = earthHeliocentric(N0 + t); return polar(e.dist / EARTH_RADIUS_KM, e.lon) },
+  },
+  moon: {
+    parent: "earth", radius: 1737.4 / EARTH_RADIUS_KM, mass: 0.0123,
+    at: (t) => { const m = moonGeocentric(N0 + t); return polar(m.dist / EARTH_RADIUS_KM, m.lon) },
+  },
 }
 
 /**
@@ -43,6 +56,12 @@ const style: Record<string, { label: string; enlarged: string; color: string; mi
  *             Blends between shots like the zoom. Inflated bodies get the "(ingrandita)" label.
  *   minRadius optional per-body smallest drawn radius in screen units, e.g. { moon: 0.02 };
  *             missing = the body's default in `style`. Blends between shots like inflate.
+ *   frame     optional reference frame; omit to keep the stars still. Examples:
+ *               { origin: "sun", rotateWith: "earth" }   Sun and Earth still, sky turns yearly
+ *               { origin: "earth", rotateWith: "moon" }  Earth and Moon still around their
+ *                                                       barycentre, sky turns monthly
+ *             `direction` (degrees, default 0 = right) sets where the rotating body sits.
+ *             The sky always turns around the frame's origin.
  */
 export const SHOTS: Shot[] = [
   { focus: "sun", span: 16, compress: 0.22, inflate: { sun: 1, earth: 1.2, moon: 0.6 } }, // cartoon
@@ -59,7 +78,8 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
   const [t] = useSimTime({ rate, playing })
 
   const cam = cameraAt(SHOTS, p)
-  const placed = placeScene(scene, t, cam.compress)
+  const world = cam.place(scene, t)
+  const placed = world.bodies
   const view = makeView(cam.centre(placed), cam.span)
   const ids = Object.keys(scene)
   const minR = (id: string) => cam.minRadius(id, style[id].minRadius)
@@ -69,6 +89,7 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
   return (
     <Diagram
       viewBox={{ x: [-1, 1], y: [-1, 1], padding: 0 }}
+      backdrop={(toPx) => <Starfield stars={STARS} pivot={toPx(view.pt(world.origin))} angle={world.angle} />}
       overlay={
         <>
           <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ Pausa" : "▶ Avvia"}</button>
@@ -78,7 +99,7 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
               onChange={(e) => setRate(Math.exp(+e.target.value))} />
             {rate < 10 ? rate.toFixed(1) : rate.toFixed(0)} giorni/s
           </label>
-          <span>giorno {Math.floor(t)}</span>
+          <span>{dateAfter(EPOCH, t).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}</span>
           <span>{cam.compress > 0.98 ? "scala reale" : "distanze compresse"}</span>
         </>
       }
@@ -89,7 +110,7 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
         const r = view.len(placed[id].orbit)
         if (!parent || r < 0.004 || r > 50) return null
         return (
-          <Circle key={"o" + id} center={view.pt(placed[parent].pos)} radius={r} color={Theme.foreground}
+          <Circle key={"o" + id} center={view.pt(placed[id].orbitCentre)} radius={r} color={Theme.foreground}
             fillOpacity={0} weight={1} strokeOpacity={0.25} strokeStyle="dashed" />
         )
       })}

@@ -11,6 +11,8 @@ import { clamp, lerp, trans } from "./anim"
  *   2. point a camera at it (`centre`, `span`), and clamp bodies to a minimum on-screen size.
  *
  * A list of camera "shots", one per card, is blended by scroll position with `cameraAt`.
+ * A shot can also ride along with a rotating system (see `Frame`): the bodies stay still and
+ * the starfield turns instead.
  */
 
 export type Vec2 = [number, number]
@@ -20,7 +22,17 @@ export interface SceneBody {
   parent?: string
   /** True radius in world units. */
   radius: number
-  /** True offset from the parent at time t, in world units. */
+  /**
+   * Optional mass, any unit as long as the scene is consistent. With masses, a body and its
+   * satellites orbit their shared barycentre (the Earth wobbles around the Earth–Moon
+   * barycentre); without, satellites orbit the body's centre.
+   */
+  mass?: number
+  /**
+   * True offset at time t, in world units, from the parent body to the barycentre of this
+   * body and its satellites (for the Earth: to the Earth–Moon barycentre; for a body with
+   * no massive satellites, simply to the body).
+   */
   at?: (t: number) => Vec2
 }
 
@@ -31,25 +43,115 @@ export interface Placed {
   pos: Vec2
   /** Radius after squashing. */
   r: number
-  /** Distance to the parent after squashing (0 for the root). Handy for drawing orbits. */
+  /** Barycentre of this body and its satellites (= pos when it has none with mass). */
+  system: Vec2
+  /** What `system` orbits: the parent's system barycentre (for the root, itself). */
+  orbitCentre: Vec2
+  /** Radius of that orbit, squashed (0 for the root). Handy for drawing orbits. */
   orbit: number
 }
 
 /** Log-space squash: r → r^c. Keeps 1 fixed, pulls everything else towards it. */
 export const squash = (r: number, c: number) => (r <= 0 ? 0 : Math.pow(r, c))
 
-/** Place every body at time t with squash exponent c. Parents must be listed before children. */
+const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]]
+const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]]
+
+/**
+ * Place every body at time t with squash exponent c. Parents must be listed before children.
+ * Offsets are squashed first and barycentres found afterwards, so a barycentre always sits
+ * on the line between the squashed bodies in the true mass ratio.
+ */
 export function placeScene(scene: Scene, t: number, c: number): Record<string, Placed> {
+  const ids = Object.keys(scene)
+  const kids: Record<string, string[]> = {}
+  for (const id of ids) {
+    const p = scene[id].parent
+    if (p) (kids[p] ??= []).push(id)
+  }
+  // Mass of each body together with everything orbiting it.
+  const total: Record<string, number> = {}
+  for (const id of [...ids].reverse()) {
+    total[id] = (scene[id].mass ?? 0) + (kids[id] ?? []).reduce((s, k) => s + total[k], 0)
+  }
+  // Squashed offsets, parent body → child's system barycentre.
+  const off: Record<string, Vec2> = {}
+  for (const id of ids) {
+    const v = scene[id].at?.(t) ?? [0, 0]
+    const d = Math.hypot(v[0], v[1])
+    const k = d > 0 ? squash(d, c) / d : 0
+    off[id] = [v[0] * k, v[1] * k]
+  }
+
   const out: Record<string, Placed> = {}
-  for (const [id, body] of Object.entries(scene)) {
-    const base: Vec2 = body.parent ? out[body.parent].pos : [0, 0]
-    const off = body.at?.(t) ?? [0, 0]
-    const d = Math.hypot(off[0], off[1])
-    const sd = squash(d, c)
-    const k = d > 0 ? sd / d : 0
-    out[id] = { pos: [base[0] + off[0] * k, base[1] + off[1] * k], r: squash(body.radius, c), orbit: sd }
+  for (const id of ids) {
+    const parent = scene[id].parent
+    const system: Vec2 = parent ? add(out[parent].pos, off[id]) : [0, 0]
+    // Put the body where its satellites balance it around `system`.
+    let shift: Vec2 = [0, 0]
+    if (total[id] > 0) {
+      for (const k of kids[id] ?? []) {
+        shift = add(shift, [(off[k][0] * total[k]) / total[id], (off[k][1] * total[k]) / total[id]])
+      }
+    }
+    const orbitCentre = parent ? out[parent].system : system
+    const rel = sub(system, orbitCentre)
+    out[id] = {
+      pos: sub(system, shift),
+      r: squash(scene[id].radius, c),
+      system,
+      orbitCentre,
+      orbit: Math.hypot(rel[0], rel[1]),
+    }
   }
   return out
+}
+
+/**
+ * A reference frame for a shot.
+ *   origin      body id, meaning the barycentre of that body and its satellites ("earth" →
+ *               the Earth–Moon barycentre, "sun" → the whole system's), or a point.
+ *               Defaults to the shot's focus. The starfield turns around it.
+ *   rotateWith  body id: the frame turns with that body's orbit, so the body stays put at
+ *               `direction` from what it orbits. Omit for a frame fixed to the stars.
+ *   direction   degrees, anticlockwise from the right; default 0.
+ */
+export interface Frame {
+  origin?: string | Vec2
+  rotateWith?: string
+  direction?: number
+}
+
+/** A placed scene seen in the camera's frame. */
+export interface World {
+  bodies: Record<string, Placed>
+  /** The frame's origin (in the frame's own coordinates, so it doesn't move with the rotation). */
+  origin: Vec2
+  /** How far the frame has turned the scene, radians anticlockwise. Turn the starfield by this. */
+  angle: number
+}
+
+/** Wrap an angle to (−π, π]. */
+const wrap = (a: number) => a - 2 * Math.PI * Math.ceil((a - Math.PI) / (2 * Math.PI))
+
+function rotateAbout(p: Vec2, o: Vec2, cos: number, sin: number): Vec2 {
+  const x = p[0] - o[0]
+  const y = p[1] - o[1]
+  return [o[0] + x * cos - y * sin, o[1] + x * sin + y * cos]
+}
+
+/** Origin and rotation of a shot's frame for an already placed scene. */
+function frameOf(shot: Shot, placed: Record<string, Placed>): { origin: Vec2; angle: number } {
+  const f = shot.frame ?? {}
+  const o = f.origin ?? shot.focus
+  const origin = typeof o !== "string" ? o : f.origin ? placed[o].system : placed[o].pos
+  let angle = 0
+  if (f.rotateWith) {
+    const b = placed[f.rotateWith]
+    const theta = Math.atan2(b.system[1] - b.orbitCentre[1], b.system[0] - b.orbitCentre[0])
+    angle = ((f.direction ?? 0) * Math.PI) / 180 - theta
+  }
+  return { origin, angle }
 }
 
 export interface Shot {
@@ -69,6 +171,8 @@ export interface Shot {
    * use the default passed to `camera.minRadius`.
    */
   minRadius?: Partial<Record<string, number>>
+  /** Reference frame; omit for one fixed to the stars and centred on the focus. */
+  frame?: Frame
 }
 
 export interface Camera {
@@ -78,7 +182,12 @@ export interface Camera {
   inflate: (id: string) => number
   /** Minimum drawn radius for a body at this point of the scroll; `fallback` where a shot omits it. */
   minRadius: (id: string, fallback: number) => number
-  /** Resolve the camera centre once the scene has been placed with `compress`. */
+  /**
+   * Place the scene at time t (squashed with `compress`) and view it in the blended frame:
+   * positions are turned about the frame's origin by its angle.
+   */
+  place: (scene: Scene, t: number) => World
+  /** Resolve the camera centre from placed bodies (use `world.bodies`). */
   centre: (placed: Record<string, Placed>) => Vec2
 }
 
@@ -102,9 +211,33 @@ export function cameraAt(shots: Shot[], p: number): Camera {
   const ratio = Math.abs(Math.log(B.span / A.span))
   const kc = ratio > 0.5 ? clamp((span - A.span) / (B.span - A.span)) : k
 
+  const compress = lerp(A.compress, B.compress, k)
+
+  const place = (scene: Scene, t: number): World => {
+    const raw = placeScene(scene, t, compress)
+    const fa = frameOf(A, raw)
+    const fb = frameOf(B, raw)
+    // Origins blend in a straight line; rotations along the shorter way round.
+    const origin: Vec2 = [lerp(fa.origin[0], fb.origin[0], k), lerp(fa.origin[1], fb.origin[1], k)]
+    const angle = fa.angle + k * wrap(fb.angle - fa.angle)
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    const bodies: Record<string, Placed> = {}
+    for (const [id, b] of Object.entries(raw)) {
+      bodies[id] = {
+        ...b,
+        pos: rotateAbout(b.pos, origin, cos, sin),
+        system: rotateAbout(b.system, origin, cos, sin),
+        orbitCentre: rotateAbout(b.orbitCentre, origin, cos, sin),
+      }
+    }
+    return { bodies, origin, angle }
+  }
+
   return {
-    compress: lerp(A.compress, B.compress, k),
+    compress,
     span,
+    place,
     inflate: (id) => lerpLog(A.inflate?.[id] ?? 1, B.inflate?.[id] ?? 1, k),
     minRadius: (id, fallback) => lerpLog(A.minRadius?.[id] ?? fallback, B.minRadius?.[id] ?? fallback, k),
     centre: (placed) => {

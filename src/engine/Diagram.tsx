@@ -15,14 +15,34 @@ type ViewBox = NonNullable<MafsProps["viewBox"]>
  * is fitted to the free space beside the cards: its centre lands in the middle of that
  * space, and the rest of the canvas shows what lies around it.
  */
-export function Diagram({ overlay, viewBox, ...props }: Omit<MafsProps, "height"> & { overlay?: ReactNode }) {
+export function Diagram({
+  overlay,
+  backdrop,
+  viewBox,
+  ...props
+}: Omit<MafsProps, "height"> & {
+  overlay?: ReactNode
+  /**
+   * Drawn under the diagram, filling it (e.g. a Starfield). Receives `toPx`, which maps
+   * diagram coordinates to pixels in the backdrop, so it can line up with what Mafs draws.
+   */
+  backdrop?: (toPx: (p: [number, number]) => [number, number]) => ReactNode
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const { width, height } = useElementSize(ref)
   const insets = useStageInsets()
-  const vb = width > 0 && height > 0 ? fitToFreeSpace(viewBox, width, height, insets.left, insets.right) : viewBox
+  const sized = width > 0 && height > 0
+  const vb = sized ? fitToFreeSpace(viewBox, width, height, insets.left, insets.right) : viewBox
+
+  const toPx = ([x, y]: [number, number]): [number, number] => {
+    const [x0, x1] = vb?.x ?? [-3, 3]
+    const [y0, y1] = vb?.y ?? [-3, 3]
+    return [((x - x0) / (x1 - x0)) * width, ((y1 - y) / (y1 - y0)) * height]
+  }
 
   return (
     <div ref={ref} className="diagram">
+      {backdrop && sized && <div className="diagram__backdrop">{backdrop(toPx)}</div>}
       {height > 0 && <Mafs pan={false} {...props} viewBox={vb} height={height} />}
       {overlay && <div className="diagram__overlay">{overlay}</div>}
     </div>
