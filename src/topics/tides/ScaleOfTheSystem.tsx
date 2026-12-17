@@ -24,7 +24,8 @@ const scene: Scene = {
 }
 
 /**
- * minRadius: default smallest drawn radius in screen units (the stage's half-height is 1).
+ * minRadius: default smallest drawn radius in screen units (1 = half the shorter side of the
+ * free space beside the cards).
  * A shot can override it per body (see SHOTS).
  */
 const style: Record<string, { label: string; enlarged: string; color: string; minRadius: number }> = {

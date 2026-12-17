@@ -116,8 +116,8 @@ export function cameraAt(shots: Shot[], p: number): Camera {
 }
 
 /**
- * World → screen for a camera. Screen units: the stage's half-height is 1, so use a Mafs
- * viewBox of x, y ∈ [-1, 1] with padding 0. `minRadius` keeps tiny bodies visible; it is
+ * World → screen for a camera. Screen units: use a Mafs viewBox of x, y ∈ [-1, 1] with
+ * padding 0, so 1 is half the shorter side of the free space beside the cards. `minRadius` keeps tiny bodies visible; it is
  * the default for every body, and `radius`/`enlarged` take a per-body `min` to override it.
  */
 export function makeView(centre: Vec2, span: number, minRadius = 0.012) {

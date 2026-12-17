@@ -51,34 +51,48 @@ a { color: var(--accent); }
 
 /* ---------- scrolly section ---------- */
 
+/*
+ * The stage is pinned and fills the whole viewport; the cards share its grid cell and
+ * scroll over it in front. The card column lets pointer events through, so the diagram
+ * stays interactive everywhere except under a card.
+ */
 .scrolly {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(20rem, 1fr) 2fr;
+  grid-template-columns: 1fr;
 }
 .scrolly__stage {
-  grid-column: 2;
-  grid-row: 1;
+  grid-area: 1 / 1;
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100svh; /* phones: the part never covered by the browser's toolbars */
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  /* Scrolly sets the insets to the width of the card column: plain HTML content centres in
+     the free space, while diagrams cover the whole stage and fit their viewBox to it. */
+  padding-left: var(--inset-left, 0px);
+  padding-right: var(--inset-right, 0px);
 }
-.scrolly__cards { grid-column: 1; grid-row: 1; }
-.scrolly--left { grid-template-columns: 2fr minmax(20rem, 1fr); }
-.scrolly--left .scrolly__stage { grid-column: 1; }
-.scrolly--left .scrolly__cards { grid-column: 2; }
+.scrolly__stage .diagram { position: absolute; inset: 0; width: auto; height: auto; }
+.scrolly__cards {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
 
 .scrolly__slot {
   height: 100vh;
   display: flex;
   align-items: center;
-  padding: 0 1.5rem 0 2rem;
+  padding: 0 2rem;
 }
+.scrolly--left .scrolly__slot { justify-content: flex-end; } /* stage "on the left": cards on the right */
 .scrolly__card {
+  pointer-events: auto;
   background: var(--card);
   border: 1px solid #263150;
   border-radius: 12px;
@@ -89,25 +103,73 @@ a { color: var(--accent); }
 .scrolly__card p { margin: 0.5em 0; }
 .scrolly__card h2 { margin: 0 0 0.5rem; font-size: 1.4rem; }
 
-/* Phones: the stage fills the screen and cards float over its lower part. */
-@media (max-width: 800px) {
-  .scrolly, .scrolly--left { grid-template-columns: 1fr; }
-  .scrolly__stage, .scrolly--left .scrolly__stage { grid-column: 1; }
-  .scrolly__cards, .scrolly--left .scrolly__cards { grid-column: 1; position: relative; z-index: 1; pointer-events: none; }
-  .scrolly__slot { align-items: flex-end; padding: 0 1rem 2rem; }
-  .scrolly__card { pointer-events: auto; font-size: 16px; }
+/* Narrow upright windows (phones get the rotate notice instead): cards float over the lower part. */
+@media (max-width: 800px) and (orientation: portrait) {
+  .scrolly__slot, .scrolly--left .scrolly__slot { align-items: flex-end; justify-content: center; padding: 0 1rem 2rem; }
+  .scrolly__card { font-size: 16px; }
 }
+
+/* Phones in landscape: the desktop layout, scaled down to a short screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { font-size: 14px; }
+  .hero h1 { font-size: clamp(1.6rem, 5vw, 2.4rem); }
+  .hero__hint { margin-top: 1.5rem; }
+  .prose { padding: 20vh 1.5rem; }
+  .prose h2 { font-size: 1.3rem; }
+  .scrolly__slot { padding: 0 1rem; }
+  .scrolly__card { max-width: min(22rem, 40vw); max-height: 90vh; overflow-y: auto; padding: 0.6rem 0.9rem; }
+  .scrolly__card h2 { font-size: 1.05rem; margin-bottom: 0.25rem; }
+  .diagram__overlay { bottom: 0.5rem; padding: 0.3rem 0.75rem; gap: 0.75rem; font-size: 0.75rem; }
+}
+
+/* ---------- rotate notice (phones held upright) ---------- */
+
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 800px) {
+  .rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    padding: 2rem;
+    text-align: center;
+    background: var(--bg);
+  }
+  body:has(.rotate-hint) { overflow: hidden; }
+}
+.rotate-hint p { margin: 0; font-size: 1.2rem; }
+.rotate-hint button {
+  font: inherit;
+  color: var(--fg);
+  background: #263150;
+  border: 1px solid #34426a;
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+}
+.rotate-hint__phone {
+  width: 3rem;
+  height: 5rem;
+  border: 3px solid var(--fg);
+  border-radius: 0.6rem;
+  animation: turn 2.4s ease-in-out infinite;
+}
+@keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
 
 /* ---------- diagrams ---------- */
 
 .diagram { position: relative; width: 100%; height: 100%; }
 .diagram__overlay {
+  --free: calc(100% - var(--inset-left, 0px) - var(--inset-right, 0px));
   position: absolute;
-  left: 50%;
+  left: calc(var(--inset-left, 0px) + var(--free) / 2); /* centre of the space beside the cards */
   bottom: 1.5rem;
   transform: translateX(-50%);
   width: max-content;
-  max-width: 92%;
+  max-width: calc(var(--free) * 0.92);
   display: flex;
   gap: 1.25rem;
   flex-wrap: wrap;
@@ -134,7 +196,19 @@ a { color: var(--accent); }
 
 /* ---------- formula morphing ---------- */
 
-.morph { display: grid; font-size: clamp(1.1rem, 2.8vw, 2.2rem); padding: 0 1rem; }
+.morph { display: grid; font-size: calc(clamp(1.1rem, 2.8vw, 2.2rem) * var(--math-scale, 1)); padding: 0 1rem; }
+/* MathSteps: fills the space it is given, and measures every formula at full size in a hidden ruler. */
+.math-steps { position: relative; width: 100%; }
+.math-steps__ruler {
+  --math-scale: 1;
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  width: max-content;
+}
 .morph__layer { grid-area: 1 / 1; justify-self: center; align-self: center; }
 .morph .enclosing { display: inline-block; transform-origin: 0 0; will-change: transform; }
 
@@ -146,5 +220,5 @@ a { color: var(--accent); }
 .loading { padding: 4rem; text-align: center; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero__hint { animation: none; }
+  .hero__hint, .rotate-hint__phone { animation: none; }
 }

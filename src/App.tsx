@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from "react"
 import { topics } from "./topics"
+import { RotateHint } from "./engine/RotateHint" // direct import keeps Mafs/KaTeX out of the main chunk
 
 // Hash routing (#/tides) works on GitHub Pages without any server config.
 function useHashRoute() {
@@ -22,9 +23,12 @@ export default function App() {
 
   if (topic) {
     return (
-      <Suspense fallback={<div className="loading">Loading…</div>}>
-        <topic.Component />
-      </Suspense>
+      <>
+        <RotateHint />
+        <Suspense fallback={<div className="loading">Loading…</div>}>
+          <topic.Component />
+        </Suspense>
+      </>
     )
   }
 

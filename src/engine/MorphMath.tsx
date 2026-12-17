@@ -1,5 +1,5 @@
 import katex from "katex"
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { clamp, trans } from "./anim"
 
 /**
@@ -128,10 +128,46 @@ export function MorphMath({ from, to, t }: { from: string; to: string; t: number
 /**
  * A sequence of formulas driven by scroll: formula i is shown while card `start + i` is
  * centred, and morphs into formula i + 1 as the next card scrolls in.
+ *
+ * All the formulas share one size, shrunk if needed so the widest of them fits the space
+ * available (in a Scrolly, the free space beside the cards). One size for all means nothing
+ * jumps when one morph hands over to the next.
  */
 export function MathSteps({ steps, p, start = 0 }: { steps: string[]; p: number; start?: number }) {
-  if (steps.length === 1) return <MorphMath from={steps[0]} to={steps[0]} t={0} />
+  const key = steps.join("\u0000")
+  const htmls = useMemo(() => steps.map(renderTex), [key]) // keyed on content: callers often pass a fresh array
+  const boxRef = useRef<HTMLDivElement>(null)
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const ruler = measureRef.current
+    if (!box || !ruler) return
+    const measure = () => {
+      const widest = Math.max(1, ...[...ruler.querySelectorAll(".katex")].map((el) => el.getBoundingClientRect().width))
+      const room = box.clientWidth - 32 // .morph's side padding
+      const next = Math.min(1, room / widest)
+      setScale((s) => (Math.abs(s - next) < 0.005 ? s : next))
+    }
+    measure()
+    document.fonts?.ready.then(measure)
+    const ro = new ResizeObserver(measure)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [htmls])
+
   const q = clamp(p - start, 0, steps.length - 1)
-  const i = Math.min(Math.floor(q), steps.length - 2)
-  return <MorphMath from={steps[i]} to={steps[i + 1]} t={trans(q, i)} />
+  const i = Math.min(Math.floor(q), Math.max(0, steps.length - 2))
+  const j = Math.min(i + 1, steps.length - 1)
+  return (
+    <div className="math-steps" ref={boxRef} style={{ "--math-scale": scale } as CSSProperties}>
+      <MorphMath from={steps[i]} to={steps[j]} t={i === j ? 0 : trans(q, i)} />
+      <div className="morph math-steps__ruler" ref={measureRef} aria-hidden="true">
+        {htmls.map((h, k) => (
+          <div key={k} dangerouslySetInnerHTML={{ __html: h }} />
+        ))}
+      </div>
+    </div>
+  )
 }
