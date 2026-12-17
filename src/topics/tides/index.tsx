@@ -1,8 +1,9 @@
-import { Hero, MathSteps, Prose, Scrolly } from "../../engine"
+import { Hero, MathSteps, Prose, Scrolly, useTopicTheme } from "../../engine"
 import { ForceField } from "./ForceField"
 import { ScaleOfTheSystem } from "./ScaleOfTheSystem"
 import { TideBasics } from "./TideBasics"
 import { TideSim } from "./TideSim"
+import { theme } from "./theme"
 
 // Formula steps. \tm{id}{...} marks a term that should travel to the term with the same id
 // in the next formula; everything else cross-fades.
@@ -17,6 +18,7 @@ const derivation = [
 ]
 
 export default function Tides() {
+  useTopicTheme(theme)
   return (
     <main>
       <Hero
@@ -96,7 +98,7 @@ export default function Tides() {
           <>
             <h2>The Earth falls as a whole</h2>
             <p>
-              The Earth as a whole accelerates with the pull at its <span style={{ color: "var(--mafs-orange)" }}>centre</span>.
+              The Earth as a whole accelerates with the pull at its <span style={{ color: "var(--c-centre)" }}>centre</span>.
               That's the free fall of its orbit, and nobody on Earth feels it.
             </p>
           </>,
@@ -104,7 +106,7 @@ export default function Tides() {
             <h2>What's left over is the tide</h2>
             <p>
               Subtract the orange from the blue. The near side is pulled towards the Moon, the far side is
-              flung <i>away</i>, and the sides are squeezed in. That's the <span style={{ color: "var(--mafs-pink)" }}>tidal force</span> (drawn 2× larger).
+              flung <i>away</i>, and the sides are squeezed in. That's the <span style={{ color: "var(--c-tidal)" }}>tidal force</span> (drawn 2× larger).
             </p>
           </>,
           <>

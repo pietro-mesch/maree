@@ -40,6 +40,9 @@ function taggedElements(root: HTMLElement) {
   return map
 }
 
+/** The formula colour (theme variable --math-fg) at opacity a, as a CSS colour. */
+const fade = (a: number) => `color-mix(in srgb, var(--math-fg) ${(a * 100).toFixed(1)}%, transparent)`
+
 interface Pair {
   a: HTMLElement
   b: HTMLElement
@@ -64,15 +67,15 @@ export function MorphMath({ from, to, t }: { from: string; to: string; t: number
     if (!A || !B) return
     // Untagged content (and tags present on one side only) fades out in the first half and in
     // during the second half, via the text colour so that fraction bars and radicals fade too.
-    A.style.color = `rgb(var(--math-fg) / ${clamp(1 - 2 * t)})`
-    B.style.color = `rgb(var(--math-fg) / ${clamp(2 * t - 1)})`
+    A.style.color = fade(clamp(1 - 2 * t))
+    B.style.color = fade(clamp(2 * t - 1))
     // Matched terms travel; in the last 15% the moving copy hands over to the destination copy.
     const handover = clamp((t - 0.85) / 0.15)
     for (const { a, b, dx, dy, s } of pairs.current) {
       a.style.transform = `translate(${dx * t}px, ${dy * t}px) scale(${1 + (s - 1) * t})`
-      a.style.color = "rgb(var(--math-fg))"
+      a.style.color = "var(--math-fg)"
       a.style.opacity = String(1 - handover)
-      b.style.color = "rgb(var(--math-fg))"
+      b.style.color = "var(--math-fg)"
       b.style.opacity = String(handover)
     }
   }

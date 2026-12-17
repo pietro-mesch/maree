@@ -1,7 +1,8 @@
 import { useState } from "react"
-import { Circle, MovablePoint, Polygon, Text, Theme } from "mafs"
+import { Circle, MovablePoint, Polygon, Text } from "mafs"
 import { Diagram, trans, useAnimationFrame, useSpring } from "../../engine"
 import { V, add, angle, clampRadius, mode, modeHeight, polar, ring, rotate } from "./model"
+import { colors } from "./theme"
 
 const MOON_R0 = 3
 const SUN_R = 4.2
@@ -52,22 +53,22 @@ export function TideSim({ p }: { p: number }) {
         </>
       }
     >
-      <Polygon points={ocean} color={Theme.blue} fillOpacity={0.5} weight={1.5} />
-      <Polygon points={equilibrium} color="#ffffff" fillOpacity={0} weight={1.5} strokeStyle="dashed" strokeOpacity={0.7} />
-      <Circle center={[0, 0]} radius={1} color="#3f7d4f" fillOpacity={1} weight={0} />
+      <Polygon points={ocean} color={colors.earth} fillOpacity={0.5} weight={1.5} />
+      <Polygon points={equilibrium} color={colors.equilibrium} fillOpacity={0} weight={1.5} strokeStyle="dashed" strokeOpacity={0.7} />
+      <Circle center={[0, 0]} radius={1} color={colors.land} fillOpacity={1} weight={0} />
 
-      <Circle center={moon} radius={0.22} color="#c9ccd6" fillOpacity={1} weight={0} />
-      <MovablePoint point={moon} onMove={(m) => setMoon(clampRadius(m as V, 2.2, 3.8))} color="#ffffff" />
+      <Circle center={moon} radius={0.22} color={colors.moon} fillOpacity={1} weight={0} />
+      <MovablePoint point={moon} onMove={(m) => setMoon(clampRadius(m as V, 2.2, 3.8))} color={colors.handle} />
       <Text x={moon[0]} y={moon[1] - 0.4} size={14}>Moon</Text>
 
       {sunOn > 0.01 && (
         <>
-          <Circle center={sun} radius={0.32} color={Theme.yellow} fillOpacity={sunOn} weight={0} />
+          <Circle center={sun} radius={0.32} color={colors.sun} fillOpacity={sunOn} weight={0} />
           {sunOn > 0.5 && (
             <MovablePoint point={sun} onMove={(s) => setSunDir(angle(s as V))}
-              constrain={(s) => polar(SUN_R, angle(s as V))} color={Theme.yellow} />
+              constrain={(s) => polar(SUN_R, angle(s as V))} color={colors.sun} />
           )}
-          <Text x={sun[0]} y={sun[1] - 0.5} size={14} color={Theme.yellow}>Sun (far away)</Text>
+          <Text x={sun[0]} y={sun[1] - 0.5} size={14} color={colors.sun}>Sun (far away)</Text>
         </>
       )}
     </Diagram>

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Circle, Text, Theme } from "mafs"
 import { Diagram, Scene, Shot, cameraAt, makeView, placeScene, useSimTime } from "../../engine"
 import { polar } from "./model"
+import { colors } from "./theme"
 
 /**
  * Sun, Earth and Moon at true scale, shown through a camera that can squash distances.
@@ -12,10 +13,6 @@ const AU = 23_481 // Earth–Sun distance in Earth radii
 const LUNAR = 60.27 // Earth–Moon distance in Earth radii
 const YEAR = 365.256 // days
 const MONTH = 27.32 // sidereal month, days
-
-const SUN_COLOUR = "#ffdd40";
-const EARTH_COLOUR = "#3f8fd8";
-const MOON_COLOUR = "#c9ccd6";
 
 const scene: Scene = {
   sun: { radius: 109.2 },
@@ -29,9 +26,9 @@ const scene: Scene = {
  * A shot can override it per body (see SHOTS).
  */
 const style: Record<string, { label: string; enlarged: string; color: string; minRadius: number }> = {
-  sun: { label: "Sole", enlarged: "*", color: SUN_COLOUR, minRadius: 0.02 },
-  earth: { label: "Terra", enlarged: "*", color: EARTH_COLOUR, minRadius: 0.012 },
-  moon: { label: "Luna", enlarged: "*", color: MOON_COLOUR, minRadius: 0.007 },
+  sun: { label: "Sole", enlarged: "*", color: colors.sun, minRadius: 0.02 },
+  earth: { label: "Terra", enlarged: "*", color: colors.earth, minRadius: 0.012 },
+  moon: { label: "Luna", enlarged: "*", color: colors.moon, minRadius: 0.007 },
 }
 
 /**

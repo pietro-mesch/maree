@@ -1,22 +1,29 @@
+/*
+ * Theme variables. These are the engine defaults (same as `defaultUi` in engine/theme.ts);
+ * a topic's palette file overrides them on <html> via useTopicTheme, and adds one
+ * --c-<name> per named colour. Use only variables for colours below this block.
+ */
 :root {
   --bg: #0b1020;
   --fg: #e6ebf5;
   --muted: #93a0b8;
   --card: rgb(20 28 50 / 0.92);
+  --border: #263150;
+  --button: #263150;
+  --button-border: #34426a;
   --accent: #58a6ff;
-  --math-fg: 230 235 245; /* rgb triplet, used by MorphMath for cross-fades */
-
-  --mafs-orange: #f14e0e;
-  --mafs-pink: #ee00ab;
+  --grid: #222c44;
+  --math-fg: var(--fg);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   color-scheme: dark;
 }
 
-/* Mafs scopes its theme variables to .MafsView, so override them there. */
+/* Mafs scopes its theme variables to .MafsView, so map ours onto them there. */
 .MafsView {
   --mafs-bg: transparent;
   --mafs-fg: var(--fg);
-  --mafs-line-color: #222c44;
+  --mafs-line-color: var(--grid);
 }
 
 * { box-sizing: border-box; }
@@ -25,7 +32,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font: 18px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 18px/1.6 var(--font);
 }
 
 a { color: var(--accent); }
@@ -94,7 +101,7 @@ a { color: var(--accent); }
 .scrolly__card {
   pointer-events: auto;
   background: var(--card);
-  border: 1px solid #263150;
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
   max-width: 28rem;
@@ -145,8 +152,8 @@ a { color: var(--accent); }
 .rotate-hint button {
   font: inherit;
   color: var(--fg);
-  background: #263150;
-  border: 1px solid #34426a;
+  background: var(--button);
+  border: 1px solid var(--button-border);
   border-radius: 8px;
   padding: 0.5rem 1rem;
 }
@@ -176,7 +183,7 @@ a { color: var(--accent); }
   justify-content: center;
   align-items: center;
   background: var(--card);
-  border: 1px solid #263150;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.5rem 1rem;
   font-size: 0.85rem;
@@ -186,8 +193,8 @@ a { color: var(--accent); }
 .diagram__overlay button {
   font: inherit;
   color: var(--fg);
-  background: #263150;
-  border: 1px solid #34426a;
+  background: var(--button);
+  border: 1px solid var(--button-border);
   border-radius: 6px;
   padding: 0.25rem 0.75rem;
   cursor: pointer;
