@@ -84,12 +84,28 @@ a { color: var(--accent); }
   padding-right: var(--inset-right, 0px);
 }
 .scrolly__stage .diagram { position: absolute; inset: 0; width: auto; height: auto; }
+/* Mafs turns off touch scrolling on its whole view (it would pan and zoom); ours don't, so a
+   swipe over a drawing scrolls the page. Movable points keep their own touch-action: none. */
+.scrolly__stage .MafsView { touch-action: pan-y; }
 .scrolly__cards {
   grid-area: 1 / 1;
   position: relative;
   z-index: 1;
   pointer-events: none;
 }
+/* The whole card column catches touches and clicks, not just the cards, so a swipe anywhere
+   beside the drawing scrolls. Behind the cards (z-index -1), so their own controls still work. */
+.scrolly__cards::before,
+.scrolly__cards::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: auto;
+}
+.scrolly__cards::before { left: 0; width: var(--inset-left, 0px); }
+.scrolly__cards::after { right: 0; width: var(--inset-right, 0px); }
 
 .scrolly__slot {
   height: 100vh;
