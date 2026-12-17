@@ -52,6 +52,10 @@ const style: Record<string, { label: string; enlarged: string; color: string; mi
  *   focus     body to centre on ("sun" | "earth" | "moon") or a fixed [x, y]
  *   span      zoom: distance from centre to the top edge, in (squashed) Earth radii
  *   compress  1 = true scale; lower squashes big distances in log space (0.35 ≈ schematic)
+ *   sizes     optional squash exponent for body radii only (default = compress);
+ *             1 keeps the real proportions between bodies while distances stay squashed
+ *   opacity   optional per-body opacity of body and label, e.g. { moon: 0 } hides the Moon
+ *   orbitOpacity  optional per-body opacity of its orbit, e.g. { earth: 0 }
  *   inflate   optional per-body size multipliers, e.g. { earth: 3, moon: 3 }; missing = 1.
  *             Blends between shots like the zoom. Inflated bodies get the "(ingrandita)" label.
  *   minRadius optional per-body smallest drawn radius in screen units, e.g. { moon: 0.02 };
@@ -63,13 +67,32 @@ const style: Record<string, { label: string; enlarged: string; color: string; mi
  *             `direction` (degrees, default 0 = right) sets where the rotating body sits.
  *             The sky always turns around the frame's origin.
  */
+/** About 1 mm on a laptop screen, in screen units. Only approximate: it depends on the display. */
+const MM = 0.01
+
+/** The children's drawing: everything close together and fitting on screen as it turns. */
+const CARTOON: Shot = { focus: "sun", span: 16, compress: 0.22, inflate: { sun: 1, earth: 1.2, moon: 0.6 } }
+
 export const SHOTS: Shot[] = [
-  { focus: "sun", span: 16, compress: 0.22, inflate: { sun: 1, earth: 1.2, moon: 0.6 } }, // cartoon
-  { focus: "sun", span: 42, compress: 0.35 }, //   whole system, schematic
-  { focus: "earth", span: 6.5, compress: 0.35 }, // Earth and Moon, schematic
-  { focus: "earth", span: 80, compress: 1 }, //     Earth and Moon, true scale
-  { focus: "sun", span: 27_000, compress: 1 }, //   whole system, true scale
-  { focus: "sun", span: 27_000, compress: 1, inflate: { sun: 20, earth: 1000 } }, // same, bodies enlarged
+  // 1. "immaginiamo il sistema così"
+  CARTOON,
+  // 2. Real proportions between the bodies, distances still squashed; everything fits.
+  //    Earth and Moon are tiny at their true size: minimums low enough not to enlarge them.
+  { focus: "sun", span: 165, compress: 0.5, sizes: 1, minRadius: { earth: 0.002, moon: 0.001 } },
+  // 3. Earth and Moon close up: big Earth, Moon to scale, distance squashed, no Earth orbit.
+  { focus: "earth", span: 10, compress: 0.5, sizes: 1, orbitOpacity: { earth: 0 } },
+  // 4. The Earth–Moon system at true scale: sizes and distance.
+  { focus: "earth", span: 75, compress: 1, minRadius: { moon: 0.002 }, orbitOpacity: { earth: 0 } },
+  // 5. Zoom out, still true scale: Earth ~3 mm and Moon ~1 mm across (drawn at their minimum),
+  //    and the curve of the Earth's orbit hints at how far away the Sun is.
+  { focus: "earth", span: 1500, compress: 1, minRadius: { earth: 1.5 * MM, moon: 0.5 * MM } },
+  // 6. The Sun–Earth system: Sun ~2 mm across, Earth a point on its orbit, Moon hidden.
+  {
+    focus: "sun", span: 27_000, compress: 1, minRadius: { sun: 1 * MM, earth: 0.005 },
+    opacity: { moon: 0 }, orbitOpacity: { moon: 0 },
+  },
+  // 7. Back to the drawing: "ma per i disegni ci va bene così".
+  CARTOON,
 ]
 
 export function ScaleOfTheSystem({ p }: { p: number }) {
@@ -108,27 +131,33 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
       {ids.map((id) => {
         const parent = scene[id].parent
         const r = view.len(placed[id].orbit)
-        if (!parent || r < 0.004 || r > 50) return null
+        const op = cam.orbitOpacity(id)
+        if (!parent || r < 0.004 || r > 50 || op < 0.01) return null
         return (
           <Circle key={"o" + id} center={view.pt(placed[id].orbitCentre)} radius={r} color={Theme.foreground}
-            fillOpacity={0} weight={1} strokeOpacity={0.25} strokeStyle="dashed" />
+            fillOpacity={0} weight={1} strokeOpacity={0.25 * op} strokeStyle="dashed" />
         )
       })}
 
-      {ids.map((id) => (
-        <Circle key={id} center={view.pt(placed[id].pos)} radius={radius(id)}
-          color={style[id].color} fillOpacity={1} weight={0} />
-      ))}
+      {ids.map((id) => {
+        const op = cam.opacity(id)
+        if (op < 0.01) return null
+        return (
+          <Circle key={id} center={view.pt(placed[id].pos)} radius={radius(id)}
+            color={style[id].color} fillOpacity={op} weight={0} />
+        )
+      })}
 
       {ids.map((id) => {
         const [x, y] = view.pt(placed[id].pos)
-        if (Math.abs(x) > 3 || Math.abs(y) > 2) return null
+        const op = cam.opacity(id)
+        if (Math.abs(x) > 3 || Math.abs(y) > 2 || op < 0.01) return null
         // Too close to its parent on screen: the parent's label speaks for both.
         const parent = scene[id].parent
         if (parent && view.len(placed[id].orbit) < 0.15) return null
         const s = style[id]
         return (
-          <Text key={"l" + id} x={x} y={y - radius(id) - 0.06} size={14} color={s.color}>
+          <Text key={"l" + id} x={x} y={y - radius(id) - 0.06} size={14} color={s.color} svgTextProps={{ opacity: op }}>
             {enlarged(id) ?`${s.label} ${s.enlarged}` : s.label}
           </Text>
         )

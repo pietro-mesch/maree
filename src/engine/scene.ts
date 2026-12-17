@@ -62,7 +62,7 @@ const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]]
  * Offsets are squashed first and barycentres found afterwards, so a barycentre always sits
  * on the line between the squashed bodies in the true mass ratio.
  */
-export function placeScene(scene: Scene, t: number, c: number): Record<string, Placed> {
+export function placeScene(scene: Scene, t: number, c: number, cs = c): Record<string, Placed> {
   const ids = Object.keys(scene)
   const kids: Record<string, string[]> = {}
   for (const id of ids) {
@@ -98,7 +98,7 @@ export function placeScene(scene: Scene, t: number, c: number): Record<string, P
     const rel = sub(system, orbitCentre)
     out[id] = {
       pos: sub(system, shift),
-      r: squash(scene[id].radius, c),
+      r: squash(scene[id].radius, cs),
       system,
       orbitCentre,
       orbit: Math.hypot(rel[0], rel[1]),
@@ -173,6 +173,15 @@ export interface Shot {
   minRadius?: Partial<Record<string, number>>
   /** Reference frame; omit for one fixed to the stars and centred on the focus. */
   frame?: Frame
+  /**
+   * Squash exponent for body radii only; default: the same as `compress`. 1 keeps the true
+   * proportions between bodies while distances stay squashed.
+   */
+  sizes?: number
+  /** Per-body opacity (body and label), 0–1, e.g. { moon: 0 } to hide it. Missing = 1. */
+  opacity?: Partial<Record<string, number>>
+  /** Per-body opacity of its orbit path, 0–1. Missing = 1. */
+  orbitOpacity?: Partial<Record<string, number>>
 }
 
 export interface Camera {
@@ -180,6 +189,11 @@ export interface Camera {
   span: number
   /** Size multiplier for a body at this point of the scroll (1 if no shot inflates it). */
   inflate: (id: string) => number
+  /** Squash exponent for radii at this point of the scroll. */
+  sizes: number
+  /** Opacity of a body and of its orbit at this point of the scroll (blended linearly). */
+  opacity: (id: string) => number
+  orbitOpacity: (id: string) => number
   /** Minimum drawn radius for a body at this point of the scroll; `fallback` where a shot omits it. */
   minRadius: (id: string, fallback: number) => number
   /**
@@ -212,9 +226,10 @@ export function cameraAt(shots: Shot[], p: number): Camera {
   const kc = ratio > 0.5 ? clamp((span - A.span) / (B.span - A.span)) : k
 
   const compress = lerp(A.compress, B.compress, k)
+  const sizes = lerp(A.sizes ?? A.compress, B.sizes ?? B.compress, k)
 
   const place = (scene: Scene, t: number): World => {
-    const raw = placeScene(scene, t, compress)
+    const raw = placeScene(scene, t, compress, sizes)
     const fa = frameOf(A, raw)
     const fb = frameOf(B, raw)
     // Origins blend in a straight line; rotations along the shorter way round.
@@ -236,6 +251,9 @@ export function cameraAt(shots: Shot[], p: number): Camera {
 
   return {
     compress,
+    sizes,
+    opacity: (id) => lerp(A.opacity?.[id] ?? 1, B.opacity?.[id] ?? 1, k),
+    orbitOpacity: (id) => lerp(A.orbitOpacity?.[id] ?? 1, B.orbitOpacity?.[id] ?? 1, k),
     span,
     place,
     inflate: (id) => lerpLog(A.inflate?.[id] ?? 1, B.inflate?.[id] ?? 1, k),

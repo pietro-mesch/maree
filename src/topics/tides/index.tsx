@@ -54,30 +54,15 @@ export default function Tides() {
         steps={[
           <>
             <h2>Quanto è grande?</h2>
-            <p>...e intendiamo proprio un sacco di tempo fa, ci erano note le variazioni del livello del mare.</p>
+            <p>Immaginiamo il sistema così.</p>
           </>,
-          // Placeholder cards: card i shows camera shot i in SHOTS (ScaleOfTheSystem.tsx).
-          // The card above is shot 0 (cartoon). Rewrite freely.
-          <>
-            <h2>[shot 1] Sistema intero, schematico</h2>
-            <p>Segnaposto. Sole, Terra e Luna insieme, con le distanze compresse e i corpi in proporzione.</p>
-          </>,
-          <>
-            <h2>[shot 2] Terra e Luna</h2>
-            <p>Segnaposto. La camera si avvicina a Terra e Luna, con le distanze ancora compresse.</p>
-          </>,
-          <>
-            <h2>[shot 3] Terra e Luna in scala reale</h2>
-            <p>Segnaposto. Le distanze diventano reali: la Luna è a 60 raggi terrestri.</p>
-          </>,
-          <>
-            <h2>[shot 4] Tutto il sistema in scala reale</h2>
-            <p>Segnaposto. La camera si allontana fino all'orbita della Terra: Sole, Terra e Luna diventano puntini.</p>
-          </>,
-          <>
-            <h2>[shot 5] Stessa vista, corpi ingranditi</h2>
-            <p>Segnaposto. Le distanze restano reali, ma Sole (20×) e Terra (1000×) sono disegnati più grandi per vederli.</p>
-          </>,
+          // Card i shows camera shot i in SHOTS (ScaleOfTheSystem.tsx).
+          <p>Queste sono le proporzioni reali… ma non certo le distanze!</p>,
+          <p>Cominciamo dal sistema Terra-Luna,</p>,
+          <p>che in scala è fatto così.</p>,
+          <p>E tutto intorno NIENTE.</p>,
+          <p>Dal punto di vista del Sole quasi non ci siamo nemmeno.</p>,
+          <p>Ma per i disegni ci va bene così, vicini vicini.</p>,
         ]}
       >
         {({ p }) => <ScaleOfTheSystem p={p} />}
