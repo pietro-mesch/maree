@@ -1,4 +1,8 @@
 import { defineTheme } from "../../engine"
+// Fonts are bundled with the site (from npm, not Google's servers), so every visitor gets them.
+// Variable font: one file covers all weights. The browser fetches only the subsets it needs.
+import "@fontsource-variable/jetbrains-mono/wght.css"
+import "@fontsource-variable/jetbrains-mono/wght-italic.css"
 
 /**
  * The tides topic's palette. Diagrams use `colors.x`; card text can use "var(--c-x)"
@@ -16,6 +20,7 @@ export const theme = defineTheme({
     buttonBorder: "#34426a",
     accent: "#58a6ff",
     grid: "#222c44",
+    font: '"JetBrains Mono Variable", ui-monospace, Menlo, Consolas, monospace',
   },
   colors: {
     // bodies
