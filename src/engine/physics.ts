@@ -63,3 +63,13 @@ export function useSpring<T extends number[]>(target: T, { stiffness = 30, dampi
 
   return value
 }
+
+/**
+ * A simulation clock. Advances by `rate` sim-units per real second while `playing`.
+ * Returns the current time and a setter (e.g. to reset or scrub).
+ */
+export function useSimTime({ rate = 1, playing = true, start = 0 } = {}) {
+  const [t, setT] = useState(start)
+  useAnimationFrame((dt) => setT((x) => x + dt * rate), playing)
+  return [t, setT] as const
+}

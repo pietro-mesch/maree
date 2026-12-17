@@ -1,5 +1,7 @@
 import { Hero, MathSteps, Prose, Scrolly } from "../../engine"
 import { ForceField } from "./ForceField"
+import { ScaleOfTheSystem } from "./ScaleOfTheSystem"
+import { TideBasics } from "./TideBasics"
 import { TideSim } from "./TideSim"
 
 // Formula steps. \tm{id}{...} marks a term that should travel to the term with the same id
@@ -18,9 +20,67 @@ export default function Tides() {
   return (
     <main>
       <Hero
-        title="Why are there two tides a day?"
-        subtitle="The Moon pulls the oceans towards it. So why is there also a high tide on the side facing away?"
+        title="Il Ciclo delle Maree"
+        subtitle="Una storia"
       />
+
+      <Prose>
+        <h2>Da quanto tempo ci chiediamo come funzionino?</h2>
+        <p>Una serie di fonti testimoniano il percorso di questa domanda attraverso le epoche.</p>
+      </Prose>
+
+      <Scrolly
+        steps={[
+          <>
+            <h2>Fin dall'antichità...</h2>
+            <p>...e intendiamo proprio un sacco di tempo fa, ci erano note le variazioni del livello del mare.</p>
+          </>,
+          <>
+            <h2>Plutarco</h2>
+            <p>Dice cose sostanzialmente giuste anche se non poteva oggettivamente avere idea di cosa stesse parlando.</p>
+          </>,
+          <>
+            <h2>Galileo</h2>
+            <p>Prende una cantonata incredibile.</p>
+          </>
+        ]}
+      >
+        {({ p }) => <TideBasics p={p} />}
+      </Scrolly>
+
+      <Scrolly
+        steps={[
+          <>
+            <h2>Quanto è grande?</h2>
+            <p>...e intendiamo proprio un sacco di tempo fa, ci erano note le variazioni del livello del mare.</p>
+          </>,
+          // Placeholder cards: card i shows camera shot i in SHOTS (ScaleOfTheSystem.tsx).
+          // The card above is shot 0 (cartoon). Rewrite freely.
+          <>
+            <h2>[shot 1] Sistema intero, schematico</h2>
+            <p>Segnaposto. Sole, Terra e Luna insieme, con le distanze compresse e i corpi in proporzione.</p>
+          </>,
+          <>
+            <h2>[shot 2] Terra e Luna</h2>
+            <p>Segnaposto. La camera si avvicina a Terra e Luna, con le distanze ancora compresse.</p>
+          </>,
+          <>
+            <h2>[shot 3] Terra e Luna in scala reale</h2>
+            <p>Segnaposto. Le distanze diventano reali: la Luna è a 60 raggi terrestri.</p>
+          </>,
+          <>
+            <h2>[shot 4] Tutto il sistema in scala reale</h2>
+            <p>Segnaposto. La camera si allontana fino all'orbita della Terra: Sole, Terra e Luna diventano puntini.</p>
+          </>,
+          <>
+            <h2>[shot 5] Stessa vista, corpi ingranditi</h2>
+            <p>Segnaposto. Le distanze restano reali, ma Sole (20×) e Terra (1000×) sono disegnati più grandi per vederli.</p>
+          </>,
+        ]}
+      >
+        {({ p }) => <ScaleOfTheSystem p={p} />}
+      </Scrolly>
+
 
       <Scrolly
         steps={[
