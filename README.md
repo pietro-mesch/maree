@@ -20,6 +20,7 @@ src/
     Diagram.tsx        a Mafs canvas that fills the stage, with an HTML overlay
     physics.ts         useSpring (damped spring), useAnimationFrame
     Prose.tsx          Hero title block, plain text sections
+    References.tsx     citation markers with hover cards, reference list
   topics/
     index.ts           list of topics (hash routes: #/tides)
     tides/             one folder per topic
@@ -65,6 +66,19 @@ const value = useSpring(target, { stiffness: 30, damping: 3 })  // x'' = k(targe
 ```
 
 See `src/topics/tides/TideSim.tsx`.
+
+### References
+
+List a topic's sources once in `references.ts`; they are numbered in that order:
+
+```tsx
+export const refs = defineReferences({
+  galileo: { author: "Galileo Galilei", title: "Dialogo…", year: 1632, source: "Giornata quarta", url: "https://…" },
+})
+```
+
+Cite one anywhere in a card with `<Cite r={refs.galileo} />`: it shows `[1]`, and hovering (or tapping) it opens a
+card with the full reference. Put `<References refs={refs} title="Fonti" />` at the end of the page for the full list.
 
 ## Adding a topic
 

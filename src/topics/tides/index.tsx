@@ -1,6 +1,7 @@
-import { Hero, MathSteps, Prose, Scrolly, useTopicTheme } from "../../engine"
+import { Cite, Hero, MathSteps, Prose, References, Scrolly, useTopicTheme } from "../../engine"
 import { derivation } from "./derivation"
 import { ForceField } from "./ForceField"
+import { refs } from "./references"
 import { ScaleOfTheSystem } from "./ScaleOfTheSystem"
 import { TideBasics } from "./TideBasics"
 import { TideSim } from "./TideSim"
@@ -28,11 +29,11 @@ export default function Tides() {
           </>,
           <>
             <h2>Plutarco</h2>
-            <p>Dice cose sostanzialmente giuste anche se non poteva oggettivamente avere idea di cosa stesse parlando.</p>
+            <p>Dice cose sostanzialmente giuste anche se non poteva oggettivamente avere idea di cosa stesse parlando. <Cite r={refs.plutarch} /></p>
           </>,
           <>
             <h2>Galileo</h2>
-            <p>Prende una cantonata incredibile.</p>
+            <p>Prende una cantonata incredibile. <Cite r={refs.galileo} /></p>
           </>
         ]}
       >
@@ -163,6 +164,8 @@ export default function Tides() {
         </p>
         <p>The equilibrium tide is still the forcing that drives all of it.</p>
       </Prose>
+
+      <References refs={refs} title="Fonti" />
     </main>
   )
 }

@@ -229,6 +229,48 @@ a { color: var(--accent); }
 .morph__layer { grid-area: 1 / 1; justify-self: center; align-self: center; }
 .morph .enclosing { display: inline-block; transform-origin: 0 0; will-change: transform; }
 
+/* ---------- citations ---------- */
+
+/* The marker in the text: "[1]", hover or tap for the reference card. */
+.cite {
+  font: inherit;
+  font-size: 0.85em;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 0.1em;
+  margin: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cite:hover, .cite.is-open { text-decoration: underline; }
+.cite:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The floating reference card: rendered into <body>, so cards never clip it. */
+.cite-card {
+  position: fixed;
+  z-index: 50; /* above stages and cards, below the rotate notice */
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 16px));
+  background: var(--card);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.45);
+  padding: 0.7rem 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--fg);
+}
+.cite-card__n, .references__n { color: var(--accent); margin-right: 0.4em; }
+.ref__note { margin-top: 0.3em; color: var(--muted); }
+
+/* The list at the end of the page. */
+.references ol { list-style: none; padding: 0; }
+.references li { margin-bottom: 0.8em; padding-left: 2.2em; text-indent: -2.2em; }
+.references li .ref__note { text-indent: 0; }
+
 /* ---------- home ---------- */
 
 .home { max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem; }
