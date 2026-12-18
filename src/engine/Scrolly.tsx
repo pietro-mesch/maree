@@ -34,15 +34,14 @@ export function Scrolly({ steps, children, stageLeft, id }: ScrollyProps) {
   const step = Math.round(p)
   const insets = useCardInsets(cardsRef, steps.length)
 
-  // On the section, so both the stage and the card column can use them.
-  const insetVars = {
+  const stageStyle = {
     "--inset-left": `${insets.left}px`,
     "--inset-right": `${insets.right}px`,
   } as CSSProperties
 
   return (
-    <section ref={ref} id={id} className={"scrolly" + (stageLeft ? " scrolly--left" : "")} style={insetVars}>
-      <div className="scrolly__stage">
+    <section ref={ref} id={id} className={"scrolly" + (stageLeft ? " scrolly--left" : "")}>
+      <div className="scrolly__stage" style={stageStyle}>
         <StageInsetsContext.Provider value={insets}>{children({ p, step })}</StageInsetsContext.Provider>
       </div>
       <div ref={cardsRef} className="scrolly__cards">
