@@ -1,0 +1,71 @@
+/**
+ * Shore mesh files (src/topics/tides/shore/*.json): formatting, and the dev-server hooks the
+ * shore editor (#/shore-editor) uses to load its reference photo and save the mesh.
+ */
+import { createReadStream, existsSync, writeFileSync } from "node:fs"
+import { dirname, extname, join, resolve, sep } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
+const MESH_DIR = join(ROOT, "src", "topics", "tides", "shore")
+const REFERENCE_DIR = join(ROOT, "reference") // gitignored: photos are not ours to publish
+
+/** JSON with one vertex per line, so diffs stay readable. */
+export function formatMesh(mesh) {
+  const { vertices, ...rest } = mesh
+  const head = JSON.stringify(rest, null, 2)
+    .replace(/\[\s*(-?[\d.]+),\s*(-?[\d.]+)\s*\]/g, "[$1,$2]") // points on one line
+    .replace(/\[\s*((?:\[-?[\d.]+,-?[\d.]+\],?\s*)+)\]/g, (_, pts) => "[" + pts.replace(/\s+/g, "") + "]") // polygons too
+    .replace(/\n}$/, "")
+  const rows = vertices.map((v) => "    " + JSON.stringify(v.map((x) => (typeof x === "number" ? Math.round(x * 10) / 10 : x))))
+  return `${head},\n  "vertices": [\n${rows.join(",\n")}\n  ]\n}\n`
+}
+
+function validMesh(m) {
+  return (
+    m && typeof m === "object" && Array.isArray(m.vertices) &&
+    m.vertices.every((v) => Array.isArray(v) && v.length >= 3 && v.length <= 4 && v.slice(0, 3).every(Number.isFinite) && (v.length === 3 || v[3] === "w" || v[3] === "s"))
+  )
+}
+
+/** Vite plugin, dev server only. */
+export function shoreEditor() {
+  return {
+    name: "shore-editor",
+    apply: "serve",
+    configureServer(server) {
+      // GET /__shore/reference/<file>: a photo from reference/
+      server.middlewares.use("/__shore/reference/", (req, res) => {
+        const file = resolve(REFERENCE_DIR, decodeURIComponent((req.url ?? "").replace(/^\//, "").split("?")[0]))
+        if (!file.startsWith(REFERENCE_DIR + sep) || !existsSync(file)) {
+          res.statusCode = 404
+          return res.end("not found")
+        }
+        const type = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" }[extname(file).toLowerCase()]
+        if (type) res.setHeader("Content-Type", type)
+        createReadStream(file).pipe(res)
+      })
+      // POST /__shore/save/<name>: write src/topics/tides/shore/<name>.json
+      server.middlewares.use("/__shore/save/", (req, res) => {
+        const name = (req.url ?? "").replace(/^\//, "").split("?")[0]
+        if (req.method !== "POST" || !/^[a-z0-9-]+$/.test(name)) {
+          res.statusCode = 400
+          return res.end("bad request")
+        }
+        let body = ""
+        req.on("data", (c) => (body += c))
+        req.on("end", () => {
+          try {
+            const mesh = JSON.parse(body)
+            if (!validMesh(mesh)) throw new Error("not a shore mesh")
+            writeFileSync(join(MESH_DIR, name + ".json"), formatMesh(mesh))
+            res.end("saved")
+          } catch (e) {
+            res.statusCode = 400
+            res.end(String(e))
+          }
+        })
+      })
+    },
+  }
+}

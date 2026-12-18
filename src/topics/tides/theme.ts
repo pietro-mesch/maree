@@ -35,6 +35,15 @@ export const theme = defineTheme({
     // diagram furniture
     handle: "#ffffff", // draggable points
     equilibrium: "#ffffff", // the shape the ocean is chasing
+    // the shore at Saint-Malo
+    sky: "#8dbbe0",
+    sea: "#2a6aa6",
+    seaFar: "#3f86bf",
+    sand: "#dcc79c",
+    wetSand: "#ab9471",
+    wall: "#9d9a93",
+    edge: "#7a5634",
+    foam: "#eef6ff",
   },
 })
 

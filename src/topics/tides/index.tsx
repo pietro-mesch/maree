@@ -3,6 +3,7 @@ import { derivation } from "./derivation"
 import { ForceField } from "./ForceField"
 import { refs } from "./references"
 import { ScaleOfTheSystem } from "./ScaleOfTheSystem"
+import { ShoreTide } from "./ShoreTide"
 import { TideBasics } from "./TideBasics"
 import { TideSim } from "./TideSim"
 import { theme } from "./theme"
@@ -153,6 +154,34 @@ export default function Tides() {
         ]}
       >
         {({ p }) => <TideSim p={p} />}
+      </Scrolly>
+
+      <Scrolly
+        steps={[
+          <>
+            <h2>Una marea vera</h2>
+            <p>
+              Il Fort National, davanti a Saint-Malo. Le altezze del terreno sono stimate a occhio da una foto;
+              il livello del mare no.
+            </p>
+          </>,
+          <>
+            <h2>Il mareografo</h2>
+            <p>
+              L'acqua sale e scende come ha fatto davvero, ora per ora, nel 2025. <Cite r={refs.shom} /> Qui un'ora
+              dura un secondo; trascina la curva per andare avanti o indietro.
+            </p>
+          </>,
+          <>
+            <h2>Più di dieci metri</h2>
+            <p>
+              Con le maree di sizigia il mare sale di oltre 12 metri. Con la bassa marea al forte si arriva a piedi;
+              con l'alta restano fuori solo le rocce più alte.
+            </p>
+          </>,
+        ]}
+      >
+        {() => <ShoreTide />}
       </Scrolly>
 
       <Prose>

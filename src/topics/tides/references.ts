@@ -17,4 +17,11 @@ export const refs = defineReferences({
     year: 1632,
     source: "Giornata quarta",
   },
+  shom: {
+    author: "REFMAR/Shom",
+    title: "Mareografo di Saint-Malo: livello del mare orario validato",
+    year: "2025–2026",
+    source: "doi:10.17183/REFMAR#RONIM",
+    url: "https://data.shom.fr",
+  },
 })

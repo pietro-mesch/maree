@@ -1,6 +1,9 @@
-import { Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { topics } from "./topics"
 import { RotateHint } from "./engine/RotateHint" // direct import keeps Mafs/KaTeX out of the main chunk
+
+// Dev-only tools, left out of the build.
+const ShoreEditor = import.meta.env.DEV ? lazy(() => import("./topics/tides/shore/ShoreEditor")) : null
 
 // Hash routing (#/tides) works on GitHub Pages without any server config.
 function useHashRoute() {
@@ -19,6 +22,14 @@ function useHashRoute() {
 
 export default function App() {
   const route = useHashRoute()
+  if (ShoreEditor && route === "shore-editor") {
+    return (
+      <Suspense fallback={<div className="loading">Loading…</div>}>
+        <ShoreEditor />
+      </Suspense>
+    )
+  }
+
   const topic = topics.find((t) => t.slug === route) ?? (topics.length === 1 ? topics[0] : undefined)
 
   if (topic) {

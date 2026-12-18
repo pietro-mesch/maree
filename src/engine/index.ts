@@ -15,3 +15,5 @@ export { placeScene, squash, cameraAt, makeView, type Scene, type SceneBody, typ
 export { Starfield } from "./sky/Starfield"
 export { loadStars, bvToColour, starLook, type Stars, type StarfieldFile } from "./sky/stars"
 export * from "./sky/ephemeris"
+export { useInView } from "./useInView"
+export { buildTerrain, terrainFrame, clipAbove, clipSegmentAbove, contourSegment, polygonsPath, segmentsPath, type Pt3, type Terrain, type TerrainVertex, type TerrainTriangle, type TerrainFrame } from "./terrain"

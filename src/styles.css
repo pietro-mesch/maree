@@ -200,7 +200,8 @@ a { color: var(--accent); }
   color: var(--muted);
 }
 .diagram__overlay label { display: flex; gap: 0.5rem; align-items: center; }
-.diagram__overlay button {
+.diagram__overlay button,
+.diagram__overlay select {
   font: inherit;
   color: var(--fg);
   background: var(--button);
