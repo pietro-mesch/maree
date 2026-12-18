@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Circle, Text, Theme } from "mafs"
+import { Circle, Polyline, Text } from "mafs"
 import {
   Diagram, EARTH_RADIUS_KM, Scene, Shot, StarfieldFile, Starfield, cameraAt, dateAfter, daysSinceJ2000,
   earthHeliocentric, loadStars, makeView, moonGeocentric, useSimTime,
@@ -21,14 +21,15 @@ const N0 = daysSinceJ2000(EPOCH)
 const STARS = loadStars(starfield as StarfieldFile)
 
 // Masses in Earth masses: with them, the Earth and Moon orbit their shared barycentre.
+// Periods (sidereal, in days) let the orbits be traced from the ephemeris itself, ellipses and all.
 const scene: Scene = {
   sun: { radius: 695_700 / EARTH_RADIUS_KM, mass: 332_946 },
   earth: {
-    parent: "sun", radius: 1, mass: 1,
+    parent: "sun", radius: 1, mass: 1, period: 365.256,
     at: (t) => { const e = earthHeliocentric(N0 + t); return polar(e.dist / EARTH_RADIUS_KM, e.lon) },
   },
   moon: {
-    parent: "earth", radius: 1737.4 / EARTH_RADIUS_KM, mass: 0.0123,
+    parent: "earth", radius: 1737.4 / EARTH_RADIUS_KM, mass: 0.0123, period: 27.322,
     at: (t) => { const m = moonGeocentric(N0 + t); return polar(m.dist / EARTH_RADIUS_KM, m.lon) },
   },
 }
@@ -37,11 +38,12 @@ const scene: Scene = {
  * minRadius: default smallest drawn radius in screen units (1 = half the shorter side of the
  * free space beside the cards).
  * A shot can override it per body (see SHOTS).
+ * orbitColor: colour of the body's orbit trace (the Sun has none, but keeps one for symmetry).
  */
-const style: Record<string, { label: string; enlarged: string; color: string; minRadius: number }> = {
-  sun: { label: "Sole", enlarged: "*", color: colors.sun, minRadius: 0.02 },
-  earth: { label: "Terra", enlarged: "*", color: colors.earth, minRadius: 0.012 },
-  moon: { label: "Luna", enlarged: "*", color: colors.moon, minRadius: 0.007 },
+const style: Record<string, { label: string; enlarged: string; color: string; orbitColor: string; minRadius: number }> = {
+  sun: { label: "Sole", enlarged: "*", color: colors.sun, orbitColor: colors.sun, minRadius: 0.02 },
+  earth: { label: "Terra", enlarged: "*", color: colors.earth, orbitColor: colors.earth, minRadius: 0.012 },
+  moon: { label: "Luna", enlarged: "*", color: colors.moon, orbitColor: colors.moon, minRadius: 0.007 },
 }
 
 /**
@@ -133,10 +135,11 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
         const r = view.len(placed[id].orbit)
         const op = cam.orbitOpacity(id)
         if (!parent || r < 0.004 || r > 50 || op < 0.01) return null
-        return (
-          <Circle key={"o" + id} center={view.pt(placed[id].orbitCentre)} radius={r} color={Theme.foreground}
-            fillOpacity={0} weight={1} strokeOpacity={0.25 * op} strokeStyle="dashed" />
-        )
+        const path = cam.orbitPath(scene, id, t, world)
+        const stroke = { color: style[id].orbitColor, weight: 1, strokeOpacity: 0.25 * op, strokeStyle: "solid" } as const
+        return path
+          ? <Polyline key={"o" + id} points={path.map(view.pt)} fillOpacity={0} {...stroke} />
+          : <Circle key={"o" + id} center={view.pt(placed[id].orbitCentre)} radius={r} fillOpacity={0} {...stroke} />
       })}
 
       {ids.map((id) => {

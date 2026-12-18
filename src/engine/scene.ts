@@ -34,6 +34,11 @@ export interface SceneBody {
    * no massive satellites, simply to the body).
    */
   at?: (t: number) => Vec2
+  /**
+   * Time for one orbit, in the same unit as t. With it, `camera.orbitPath` can trace the real
+   * path (an ellipse, or whatever `at` does); without, draw a circle of radius `orbit`.
+   */
+  period?: number
 }
 
 export type Scene = Record<string, SceneBody>
@@ -203,6 +208,12 @@ export interface Camera {
   place: (scene: Scene, t: number) => World
   /** Resolve the camera centre from placed bodies (use `world.bodies`). */
   centre: (placed: Record<string, Placed>) => Vec2
+  /**
+   * The path of a body's system around what it orbits over one `period` centred on t, as seen
+   * in `world` (the result of `place` at the same t): it passes through the body, and is
+   * squashed and turned exactly like the bodies. Null for the root or a body with no period.
+   */
+  orbitPath: (scene: Scene, id: string, t: number, world: World, samples?: number) => Vec2[] | null
 }
 
 const lerpLog = (a: number, b: number, t: number) => Math.exp(lerp(Math.log(a), Math.log(b), t))
@@ -249,9 +260,39 @@ export function cameraAt(shots: Shot[], p: number): Camera {
     return { bodies, origin, angle }
   }
 
+  const orbitPath = (scene: Scene, id: string, t: number, world: World, samples = 128): Vec2[] | null => {
+    const period = scene[id].period
+    if (!period || !scene[id].parent) return null
+    const cos = Math.cos(world.angle)
+    const sin = Math.sin(world.angle)
+    const [cx, cy] = world.bodies[id].orbitCentre
+    const us: number[] = []
+    const rel: Vec2[] = []
+    for (let s = 0; s <= samples; s++) {
+      // Samples bunch up around t (4x denser than even spacing; 2.5x sparser on the far
+      // side), so the stretch near the body stays smooth even when the orbit is far bigger
+      // than the screen.
+      const u = (2 * s) / samples - 1
+      const b = placeScene(scene, t + (period / 2) * (0.25 * u + 0.75 * u * u * u), compress, sizes)[id]
+      us.push(u)
+      rel.push(sub(b.system, b.orbitCentre))
+    }
+    // A real orbit doesn't quite close (the Moon's drifts by ~2% of its radius in a month).
+    // Spread the gap over the far side so the drawn orbit closes; near the body (u ≈ 0)
+    // nothing moves.
+    const [gx, gy] = sub(rel[samples], rel[0])
+    return rel.map(([x, y], i) => {
+      const w = (us[i] * us[i] * us[i]) / 2
+      x -= gx * w
+      y -= gy * w
+      return [cx + x * cos - y * sin, cy + x * sin + y * cos]
+    })
+  }
+
   return {
     compress,
     sizes,
+    orbitPath,
     opacity: (id) => lerp(A.opacity?.[id] ?? 1, B.opacity?.[id] ?? 1, k),
     orbitOpacity: (id) => lerp(A.orbitOpacity?.[id] ?? 1, B.orbitOpacity?.[id] ?? 1, k),
     span,
