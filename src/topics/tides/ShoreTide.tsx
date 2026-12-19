@@ -1,25 +1,57 @@
 import { PointerEvent, useRef, useState } from "react"
-import { Diagram, useAnimationFrame, useInView } from "../../engine"
+import {
+  HorizonSky, StarfieldFile, daylight, fromAltAz, goldenHour, hexToRgb, horizonMercator, loadStars, mercatorY, mixRgb, rgbCss,
+  skyColour, skyState, sunLocal, useAnimationFrame, useElementSize, useInView, useStageInsets,
+} from "../../engine"
 import record from "../../data/tides-saint-malo.json"
+import starfield from "../../data/starfield.json"
 import mesh from "./shore/saint-malo.json"
-import { ShoreMeshFile, ShoreScene, useTerrain } from "./shore/ShoreScene"
+import { ShoreMeshFile, ShorePalette, ShoreScene, dayPalette, useTerrain } from "./shore/ShoreScene"
 import { makeTideClock, TideRecordFile } from "./tideRecord"
 import { colors } from "./theme"
 
 const shore = mesh as ShoreMeshFile
 const clock = makeTideClock(record as TideRecordFile)
+const STARS = loadStars(starfield as StarfieldFile) // shared with the other sky scenes
 const SPEEDS = [0.5, 1, 3, 12] // hours of tide per second
 const WET_HOURS = 2 // sand stays dark this long after the water leaves it
 const START = 6 // hours into the record: the first low water
+const DEG = Math.PI / 180
+
+/**
+ * Where the reference photo was taken and which way it looks. Calibrated on two landmarks:
+ * Fort National (48.6550, −2.0232: bearing 16.4°, at photo x ≈ 312) and the Pointe de la
+ * Varde (48.6827, −1.9892: bearing 36.9°, x ≈ 428, the left end of the far coast). Their
+ * spacing gives the scale, which says the photo is very wide-angle (~120° across).
+ */
+const CAMERA = {
+  site: { lat: 48.6513817, lon: -2.0248073 },
+  azimuth: 21 * DEG, // the direction photo x = cx looks in
+  cx: 340,
+  pxPerDeg: 5.66, // photo px per degree of azimuth
+}
+
+// Layout: the horizon sits at a fixed height on the stage, and one scale serves land and sky,
+// chosen so Polaris (altitude = latitude, due north) lands near the top. The photo hangs from
+// the horizon at the left edge, at that scale: it runs under the cards and its foreground
+// may go off the bottom. Its left part always holds Polaris (it is due north, left of centre).
+const HORIZON = 0.65 // of the stage height, from the top
+const POLE_TOP = 0.1 // Polaris this far below the top (of the stage height)
 
 const dateFmt = new Intl.DateTimeFormat("it-IT", {
   weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
 })
 
-/** Fort National at Saint-Malo, flooded and drained by the gauge's real record, one hour a second. */
+/**
+ * Fort National at Saint-Malo, flooded and drained by the gauge's real record, one hour a
+ * second, under the real sky: day, twilight and night follow the Sun, and the stars turn
+ * around Polaris. Fills the stage; the cards go on the right.
+ */
 export function ShoreTide() {
   const ref = useRef<HTMLDivElement>(null)
   const inView = useInView(ref)
+  const { width: W, height: H } = useElementSize(ref)
+  const insets = useStageInsets()
   const terrain = useTerrain(shore)
   const [t, setT] = useState(START)
   const [playing, setPlaying] = useState(true)
@@ -28,47 +60,72 @@ export function ShoreTide() {
 
   const level = clock.level(t)
   const wetLevel = clock.recentMax(t, WET_HOURS)
-  const W = shore.width
-  const H = shore.height
+  const date = clock.date(t)
+
+  // Place the photo, then hang the sky on it.
+  const horizon = HORIZON * H
+  const pxPerRad = Math.max(1, (horizon - POLE_TOP * H) / mercatorY(CAMERA.site.lat * DEG)) // sky and land alike
+  const S = pxPerRad / (CAMERA.pxPerDeg / DEG) // screen px per photo px
+  const ox = insets.left
+  const oy = horizon - shore.horizon * S
+  const x0 = ox + CAMERA.cx * S // looking along CAMERA.azimuth
+  const projection = horizonMercator({ azimuth: CAMERA.azimuth, pxPerRad, x0, horizon })
+
+  const palette = shorePalette(date)
 
   return (
-    <div ref={ref} style={{ position: "absolute", inset: 0 }}>
-      <Diagram
-        viewBox={{ x: [0, W], y: [-H, 0], padding: 12 }}
-        backdrop={(toPx) => {
-          const [ox, oy] = toPx([0, 0])
-          const sx = toPx([1, 0])[0] - ox
-          const sy = toPx([0, -1])[1] - oy
-          return (
-            <svg width="100%" height="100%" style={{ display: "block" }}>
-              <g transform={`translate(${ox} ${oy}) scale(${sx} ${sy})`}>
-                <ShoreScene mesh={shore} terrain={terrain} level={level} wetLevel={wetLevel} />
-              </g>
-            </svg>
-          )
-        }}
-        overlay={
-          <>
-            <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ Pausa" : "▶ Avvia"}</button>
-            <label>
-              velocità
-              <select value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-                {SPEEDS.map((s) => (
-                  <option key={s} value={s}>{s} h/s</option>
-                ))}
-              </select>
-            </label>
-            <TideStrip t={t} onScrub={(dt) => setT((x) => x + dt)} />
-            <span style={{ fontVariantNumeric: "tabular-nums", minWidth: "15ch" }}>
-              <b style={{ color: "var(--fg)" }}>{level.toFixed(1)} m</b>
-              <br />
-              {dateFmt.format(clock.date(t))}
-            </span>
-          </>
-        }
-      />
+    <div ref={ref} className="diagram shore">
+      <HorizonSky date={date} site={CAMERA.site} projection={projection} stars={STARS} starSize={1.2} />
+      <svg className="shore__land" width="100%" height="100%">
+        {W > 0 && (
+          <g transform={`translate(${ox} ${oy}) scale(${S})`}>
+            <ShoreScene mesh={shore} terrain={terrain} level={level} wetLevel={wetLevel} palette={palette}
+              open={{ x: [-ox / S, (W - ox) / S], y: [0, Math.max(shore.height, (H - oy) / S)] }} />
+          </g>
+        )}
+      </svg>
+      <div className="diagram__overlay shore__overlay">
+        <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ Pausa" : "▶ Avvia"}</button>
+        <label>
+          velocità
+          <select value={speed} onChange={(e) => setSpeed(+e.target.value)}>
+            {SPEEDS.map((s) => (
+              <option key={s} value={s}>{s} h/s</option>
+            ))}
+          </select>
+        </label>
+        <TideStrip t={t} onScrub={(dt) => setT((x) => x + dt)} />
+        <span style={{ fontVariantNumeric: "tabular-nums", minWidth: "15ch" }}>
+          <b style={{ color: "var(--fg)" }}>{level.toFixed(1)} m</b>
+          <br />
+          {dateFmt.format(date)}
+        </span>
+      </div>
     </div>
   )
+}
+
+/**
+ * Land and water colours for the time of day: day colours fading to bluer, darker night ones,
+ * warmed at sunrise and sunset; the far sea also takes on the colour of the sky above it.
+ */
+function shorePalette(date: Date): ShorePalette {
+  const sun = sunLocal(date, CAMERA.site)
+  const h = sun.alt / DEG
+  const L = daylight(h)
+  const warm = goldenHour(h) * 0.22
+  const byDay = (night: string, day: string) => mixRgb(hexToRgb(night), hexToRgb(day), L)
+  const land = (night: string, day: string) => rgbCss(mixRgb(byDay(night, day), hexToRgb(colors.sunset), warm))
+  const skyAtHorizon = skyColour(fromAltAz(3 * DEG, CAMERA.azimuth), skyState(sun.enu))
+  return {
+    ...dayPalette,
+    sea: rgbCss(byDay(colors.nightSea, colors.sea)),
+    seaFar: rgbCss(mixRgb(byDay(colors.nightSeaFar, colors.seaFar), skyAtHorizon, 0.4)),
+    sand: land(colors.nightSand, colors.sand),
+    wetSand: land(colors.nightWetSand, colors.wetSand),
+    wall: land(colors.nightWall, colors.wall),
+    foam: rgbCss(byDay(colors.nightFoam, colors.foam)),
+  }
 }
 
 const STRIP_W = 220

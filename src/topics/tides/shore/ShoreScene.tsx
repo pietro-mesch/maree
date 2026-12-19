@@ -16,6 +16,23 @@ export interface ShoreMeshFile {
   vertices: TerrainVertex[]
 }
 
+/** The colours a shore is drawn in (they change with the time of day). */
+export interface ShorePalette {
+  sky: string
+  sea: string
+  seaFar: string
+  sand: string
+  wetSand: string
+  wall: string
+  edge: string
+  foam: string
+}
+
+export const dayPalette: ShorePalette = {
+  sky: colors.sky, sea: colors.sea, seaFar: colors.seaFar, sand: colors.sand,
+  wetSand: colors.wetSand, wall: colors.wall, edge: colors.edge, foam: colors.foam,
+}
+
 export function useTerrain(mesh: ShoreMeshFile): Terrain {
   return useMemo(() => buildTerrain(mesh.vertices), [mesh])
 }
@@ -23,6 +40,10 @@ export function useTerrain(mesh: ShoreMeshFile): Terrain {
 /**
  * The shore at one water level, drawn in the photo's pixel coordinates (wrap it in a transform
  * to place it). `wetLevel` ≥ `level` darkens the sand the water has just left.
+ *
+ * Framed (the default): a picture with rounded corners and a flat sky. With `open`, no frame
+ * and no sky (draw your own behind it): the sea fills `open`, a rectangle in photo pixels
+ * that may reach far beyond the photo, and the land stays where it was traced.
  */
 export function ShoreScene({
   mesh,
@@ -31,6 +52,8 @@ export function ShoreScene({
   wetLevel = level,
   edgeWidth = 1,
   wireframe = false,
+  palette = dayPalette,
+  open,
 }: {
   mesh: ShoreMeshFile
   terrain: Terrain
@@ -40,10 +63,14 @@ export function ShoreScene({
   edgeWidth?: number
   /** Draw the triangle edges (the editor does; the finished drawing doesn't). */
   wireframe?: boolean
+  palette?: ShorePalette
+  open?: { x: [number, number]; y: [number, number] }
 }) {
   const id = useId()
   const { width: W, height: H, horizon } = mesh
   const frame = terrainFrame(terrain, level, wetLevel)
+  const colors = palette
+  const sea = open ? { x: open.x[0], w: open.x[1] - open.x[0], h: open.y[1] - horizon } : { x: 0, w: W, h: H - horizon }
   const thin = { vectorEffect: "non-scaling-stroke" as const, strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
 
   return (
@@ -52,14 +79,14 @@ export function ShoreScene({
         <clipPath id={id + "clip"}>
           <rect width={W} height={H} rx={10} />
         </clipPath>
-        <linearGradient id={id + "sea"} x1={0} y1={horizon} x2={0} y2={H} gradientUnits="userSpaceOnUse">
+        <linearGradient id={id + "sea"} x1={0} y1={horizon} x2={0} y2={horizon + Math.min(sea.h, H - horizon)} gradientUnits="userSpaceOnUse">
           <stop offset={0} stopColor={colors.seaFar} />
           <stop offset={1} stopColor={colors.sea} />
         </linearGradient>
       </defs>
-      <g clipPath={`url(#${id}clip)`}>
-        <rect width={W} height={horizon} fill={colors.sky} />
-        <rect y={horizon} width={W} height={H - horizon} fill={`url(#${id}sea)`} />
+      <g clipPath={open ? undefined : `url(#${id}clip)`}>
+        {!open && <rect width={W} height={horizon} fill={colors.sky} />}
+        <rect x={sea.x} y={horizon} width={sea.w} height={sea.h} fill={`url(#${id}sea)`} />
         {mesh.backdrop?.map((poly, i) => (
           <polygon key={i} points={poly.join(" ")} fill={colors.wall} {...(wireframe && { stroke: colors.edge, strokeWidth: edgeWidth, strokeOpacity: 0.75, ...thin })} />
         ))}

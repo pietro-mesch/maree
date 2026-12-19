@@ -2,7 +2,11 @@
  * Star catalogue as compiled by scripts/build-starfield.mjs, and how a star looks.
  * The data is pure astronomy; appearance (size, opacity, colour) is decided here so it can
  * be tuned without recompiling.
+ *
+ * One catalogue serves every scene: the whole sky, unpacked once per page (`loadStars` caches
+ * by file), and each scene projects it with its own camera.
  */
+import { eclipticToEquatorial } from "./horizon"
 
 export interface StarfieldFile {
   source: string
@@ -23,27 +27,45 @@ export interface Stars {
   lat: Float32Array
   /** Visual magnitude. */
   mag: Float32Array
+  /** B−V colour index (0.65, the Sun's, where the catalogue has none). */
+  bv: Float32Array
   /** CSS colour per star. */
   colour: string[]
+  /** J2000 equatorial unit vectors: x to the equinox, z to the north celestial pole. */
+  x: Float32Array
+  y: Float32Array
+  z: Float32Array
 }
 
 const DEG = Math.PI / 180
 
-/** Unpack the compiled file once (keep the result in a module constant). */
+const cache = new WeakMap<StarfieldFile, Stars>()
+
+/** Unpack the compiled file. Cached: every scene importing the same file shares one copy. */
 export function loadStars(file: StarfieldFile): Stars {
+  const hit = cache.get(file)
+  if (hit) return hit
   const n = file.count
   const lon = new Float32Array(n)
   const lat = new Float32Array(n)
   const mag = new Float32Array(n)
+  const bvs = new Float32Array(n)
+  const x = new Float32Array(n)
+  const y = new Float32Array(n)
+  const z = new Float32Array(n)
   const colour: string[] = []
   for (let i = 0; i < n; i++) {
     const [l, b, v, bv] = file.stars.slice(i * 4, i * 4 + 4)
     lon[i] = ((l ?? 0) / 100) * DEG
     lat[i] = ((b ?? 0) / 100) * DEG
     mag[i] = (v ?? 0) / 100
-    colour.push(bvToColour(bv === null || bv === undefined ? 0.65 : bv / 100))
+    bvs[i] = bv === null || bv === undefined ? 0.65 : bv / 100
+    colour.push(bvToColour(bvs[i]))
+    ;[x[i], y[i], z[i]] = eclipticToEquatorial(lon[i], lat[i])
   }
-  return { limit: file.limit, count: n, lon, lat, mag, colour }
+  const stars = { limit: file.limit, count: n, lon, lat, mag, bv: bvs, colour, x, y, z }
+  cache.set(file, stars)
+  return stars
 }
 
 /**

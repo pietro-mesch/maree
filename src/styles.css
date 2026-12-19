@@ -212,6 +212,16 @@ a { color: var(--accent); }
 }
 .mafs-movable-point { cursor: grab; }
 
+/* The shore at Saint-Malo: sky canvas under the land drawing, controls top right (Polaris is top left). */
+.shore > canvas, .shore > svg { position: absolute; inset: 0; display: block; }
+.diagram__overlay.shore__overlay {
+  top: 1rem;
+  bottom: auto;
+  left: auto;
+  right: 1rem;
+  transform: none;
+}
+
 /* ---------- formula morphing ---------- */
 
 .morph { display: grid; font-size: calc(clamp(1.1rem, 2.8vw, 2.2rem) * var(--math-scale, 1)); padding: 0 1rem; }

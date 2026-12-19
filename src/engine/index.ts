@@ -17,3 +17,8 @@ export { loadStars, bvToColour, starLook, type Stars, type StarfieldFile } from 
 export * from "./sky/ephemeris"
 export { useInView } from "./useInView"
 export { buildTerrain, terrainFrame, clipAbove, clipSegmentAbove, contourSegment, polygonsPath, segmentsPath, type Pt3, type Terrain, type TerrainVertex, type TerrainTriangle, type TerrainFrame } from "./terrain"
+export { hexToRgb, mixRgb, mixHex, rgbCss, ramp, rampNumber, type RGB } from "./colour"
+export { gmst, eclipticToEquatorial, localFrame, toENU, sunLocal, altAz, fromAltAz, horizonMercator, mercatorY, OBLIQUITY, type Site, type ENU, type LocalFrame, type HorizonProjection } from "./sky/horizon"
+export { skyState, skyColour, daylight, goldenHour, starLimit, type SkyState } from "./sky/skyColour"
+export { drawStar } from "./sky/starSprites"
+export { HorizonSky } from "./sky/HorizonSky"

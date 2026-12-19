@@ -44,6 +44,14 @@ export const theme = defineTheme({
     wall: "#9d9a93",
     edge: "#7a5634",
     foam: "#eef6ff",
+    // …and at night: bluer and darker, but with water and land still easy to tell apart
+    nightSea: "#0b1932",
+    nightSeaFar: "#122447",
+    nightSand: "#4c5372",
+    nightWetSand: "#393f5a",
+    nightWall: "#474c62",
+    nightFoam: "#a3b7d8",
+    sunset: "#eba070", // warm light on the land at sunrise and sunset
   },
 })
 

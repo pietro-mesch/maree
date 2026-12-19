@@ -157,6 +157,7 @@ export default function Tides() {
       </Scrolly>
 
       <Scrolly
+        stageLeft
         steps={[
           <>
             <h2>Una marea vera</h2>

@@ -2,7 +2,7 @@
  * Shore mesh files (src/topics/tides/shore/*.json): formatting, and the dev-server hooks the
  * shore editor (#/shore-editor) uses to load its reference photo and save the mesh.
  */
-import { createReadStream, existsSync, writeFileSync } from "node:fs"
+import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, extname, join, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -45,7 +45,9 @@ export function shoreEditor() {
         if (type) res.setHeader("Content-Type", type)
         createReadStream(file).pipe(res)
       })
-      // POST /__shore/save/<name>: write src/topics/tides/shore/<name>.json
+      // POST /__shore/save/<name> with { mesh, base }: write src/topics/tides/shore/<name>.json.
+      // `base` is the vertex list the editor loaded; if the file no longer has it, someone saved
+      // since (another tab or window) and the save is refused with 409, not silently overwritten.
       server.middlewares.use("/__shore/save/", (req, res) => {
         const name = (req.url ?? "").replace(/^\//, "").split("?")[0]
         if (req.method !== "POST" || !/^[a-z0-9-]+$/.test(name)) {
@@ -56,9 +58,17 @@ export function shoreEditor() {
         req.on("data", (c) => (body += c))
         req.on("end", () => {
           try {
-            const mesh = JSON.parse(body)
-            if (!validMesh(mesh)) throw new Error("not a shore mesh")
-            writeFileSync(join(MESH_DIR, name + ".json"), formatMesh(mesh))
+            const { mesh, base } = JSON.parse(body)
+            if (!validMesh(mesh) || !Array.isArray(base)) throw new Error("not a shore mesh")
+            const path = join(MESH_DIR, name + ".json")
+            if (existsSync(path)) {
+              const current = JSON.parse(readFileSync(path, "utf8")).vertices
+              if (JSON.stringify(current) !== JSON.stringify(base)) {
+                res.statusCode = 409
+                return res.end("the file changed on disk since this tab loaded it")
+              }
+            }
+            writeFileSync(path, formatMesh(mesh))
             res.end("saved")
           } catch (e) {
             res.statusCode = 400
