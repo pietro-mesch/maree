@@ -38,12 +38,12 @@ const CAMERA = {
 const HORIZON = 0.65 // of the stage height, from the top
 const POLE_TOP = 0.1 // Polaris this far below the top (of the stage height)
 
-// Sun and Moon: plain discs (not to scale) drawn while they rise. Their real rising point is
-// on screen only around the summer solstice (near the fort); the rest of the year it is off to
-// the right. So the rising point slides with the declination, from true at the summer solstice
-// to RISE_AT at the winter one, and the body climbs along its true path from there.
+// Sun and Moon: plain discs (not to scale) drawn while above the horizon. They rise at their
+// true point if it is on screen, which on a wide one is all year; otherwise no further right
+// than RISE_MAX, eased in over the last RISE_EASE, with the day's whole path moved left to match.
 const DISC_SIZE = 0.025 // radius, in radians of sky (the real discs are 0.0045)
-const RISE_AT = 0.95 // of the stage width: the winter solstice rising point
+const RISE_MAX = 0.95 // of the stage width: the rightmost rising point
+const RISE_EASE = 0.25 // radians of sky (14°)
 
 const dateFmt = new Intl.DateTimeFormat("it-IT", {
   weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
@@ -64,7 +64,6 @@ export function ShoreTide() {
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   useAnimationFrame((dt) => setT((x) => x + dt * speed), playing && inView)
-
   const level = clock.level(t)
   const wetLevel = clock.recentMax(t, WET_HOURS)
   const date = clock.date(t)
@@ -76,14 +75,14 @@ export function ShoreTide() {
   const ox = insets.left
   const oy = horizon - shore.horizon * S
   const x0 = ox + CAMERA.cx * S // looking along CAMERA.azimuth
-  const projection = horizonMercator({ azimuth: CAMERA.azimuth, pxPerRad, x0, horizon })
+  const projection = horizonMercator({ azimuth: CAMERA.azimuth, pxPerRad, x0, horizon, centreX: W / 2 })
 
   const palette = shorePalette(date)
 
   return (
     <div ref={ref} className="diagram shore">
       <HorizonSky date={date} site={CAMERA.site} projection={projection} stars={STARS} starSize={1.2}
-        discs={{ radius: DISC_SIZE * pxPerRad, risingAt: RISE_AT * W }} />
+        discs={{ radius: DISC_SIZE * pxPerRad, rising: { maxX: RISE_MAX * W, ease: RISE_EASE * pxPerRad } }} />
       <svg className="shore__land" width="100%" height="100%">
         {W > 0 && (
           <g transform={`translate(${ox} ${oy}) scale(${S})`}>

@@ -16,19 +16,16 @@ interface HorizonSkyProps {
   stars?: Stars
   /** Star dot size multiplier. */
   starSize?: number
-  /**
-   * Draw the Sun and the Moon (with its phase) as discs of this radius in px, while they rise:
-   * from the horizon until they pass due south (only the eastern sky is drawn).
-   */
+  /** Draw the Sun and the Moon (with its phase) as discs of this radius in px, while above the horizon. */
   discs?: {
     radius: number
     /**
-     * Poetic licence for risings off screen to the right: the rising point slides with the
-     * body's declination (the seasons, for the Sun; the month, for the Moon) from its true
-     * place at the summer solstice (and further north) to this screen x at the winter
-     * solstice, and the body climbs along its true path from there.
+     * Poetic licence for risings off screen to the right: a body whose true rising point is
+     * beyond `maxX` rises at `maxX` instead, and its whole path for the day is moved left with
+     * it (see `place`). Rising points are eased towards the cap over the last `ease` px, so
+     * they still drift with the seasons; those short of `maxX − ease` stay true.
      */
-    risingAt?: number
+    rising?: { maxX: number; ease: number }
   }
 }
 
@@ -39,7 +36,7 @@ let grid: HTMLCanvasElement | null = null
 /**
  * The sky above a level horizon at a real place and time: a day/twilight/night gradient from
  * the Sun's position, the stars, turning with sidereal time
- * and fading in brightest first as the Sun sinks, and optionally the rising Sun and Moon (see
+ * and fading in brightest first as the Sun sinks, and optionally the Sun and the Moon (see
  * `discs`). Fills its parent, sky only: whatever is in
  * front (sea, land) is drawn over it by the caller.
  */
@@ -69,8 +66,8 @@ export function HorizonSky({ date, site, projection, stars, starSize = 1, discs 
     const sunEq = eclipticToEquatorial(sunGeocentric(n).lon, 0)
     const moon = moonGeocentric(n)
     const moonEq = eclipticToEquatorial(moon.lon, moon.lat ?? 0)
-    const sunAt = discs && place(sunEq, f, site, projection, discs.risingAt)
-    const moonAt = discs && place(moonEq, f, site, projection, discs.risingAt)
+    const sunAt = discs && place(sunEq, f, site, projection, discs.rising)
+    const moonAt = discs && place(moonEq, f, site, projection, discs.rising)
     const skySun = sunAt && sunAt.dx !== 0 ? projection.fromScreen(sunAt.x, sunAt.y) : sun.enu
 
     // Sky colour on a coarse grid, stretched with smoothing: smooth gradients for little work.
@@ -126,28 +123,26 @@ export function HorizonSky({ date, site, projection, stars, starSize = 1, discs 
   return <canvas ref={ref} className="starfield" aria-hidden="true" />
 }
 
-const SOLSTICE = Math.sin((23.44 * Math.PI) / 180) // sin of the Sun's greatest declination
-
 /**
- * Where a body (equatorial unit vector) is drawn. `shown` while it rises: from the horizon (but
- * for a sliver) until it passes due south. With `risingAt`, the path is slid sideways by `dx` so
- * that it leaves the horizon at the seasonal rising point (see HorizonSkyProps); the slide
- * fades out over the last 30° before due south, so the Sun's glow, which follows it, never jumps.
+ * Where a body (equatorial unit vector) is drawn; `shown` while above the horizon (but for a
+ * sliver). With `rising` (see HorizonSkyProps), a body whose true rising point is off to the
+ * right is moved left by `dx`, the same all day: it depends only on the declination, which
+ * changes slowly, so the body keeps its true path's shape and speed and never doubles back.
+ * The lie is out of sight: wherever a body needs moving, its true path from the rising point
+ * on (and due south) is off screen to the right.
  */
-function place(eq: [number, number, number], f: LocalFrame, site: Site, projection: HorizonProjection, risingAt?: number) {
+function place(eq: [number, number, number], f: LocalFrame, site: Site, projection: HorizonProjection, rising?: { maxX: number; ease: number }) {
   const enu = toENU(eq[0], eq[1], eq[2], f)
   const [x, y] = projection.toScreen(enu)
-  const az = Math.atan2(enu[0], enu[1]) // from north, through east
   let dx = 0
-  const t = (SOLSTICE - eq[2]) / (2 * SOLSTICE) // 0 at the summer solstice, 1 at the winter one
-  if (risingAt != null && t > 0 && az > 0) {
-    const cosLat = Math.cos((site.lat * Math.PI) / 180)
-    const risingX = (sinDec: number) => projection.toScreen(fromAltAz(0, Math.acos(Math.max(-1, Math.min(1, sinDec / cosLat)))))[0]
-    const target = risingX(SOLSTICE) + (risingAt - risingX(SOLSTICE)) * Math.min(1, t)
-    dx = (target - risingX(eq[2])) * Math.max(0, Math.min(1, (Math.PI - az) / (Math.PI / 6)))
+  if (rising) {
+    // Rising azimuth for this declination: cos az = sin δ / cos φ (from north, through east).
+    const cosAz = Math.max(-1, Math.min(1, eq[2] / Math.cos((site.lat * Math.PI) / 180)))
+    const rx = projection.toScreen(fromAltAz(0, Math.acos(cosAz)))[0]
+    const knee = rising.maxX - rising.ease
+    if (rx > knee) dx = knee + rising.ease * Math.tanh((rx - knee) / rising.ease) - rx // smooth cap at maxX
   }
-  const shown = enu[2] > -0.02 && enu[0] > 0
-  return { x: x + dx, y, dx, enu, shown, alt: (Math.asin(enu[2]) * 180) / Math.PI }
+  return { x: x + dx, y, dx, enu, shown: enu[2] > -0.02, alt: (Math.asin(enu[2]) * 180) / Math.PI }
 }
 
 /** The Sun's colour by altitude (degrees): red at the horizon, through gold to white. */

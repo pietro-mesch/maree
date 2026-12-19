@@ -86,15 +86,19 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
  * ln tan(45° + alt/2). The horizon is a straight line, shapes are kept locally (it is
  * conformal), and high stars like the pole crowd in instead of flying off as they would
  * through a pinhole. `vScale` < 1 squeezes the sky vertically, to bring the pole down.
+ * Azimuth `azimuth` is at screen x `x0`. The full turn of azimuth is laid out across 360° of
+ * width centred on `centreX` (default `x0`): give the middle of the screen, so that on a very
+ * wide one the seam, where directions jump to the other end, stays off both edges.
  */
-export function horizonMercator(o: { azimuth: number; pxPerRad: number; x0: number; horizon: number; vScale?: number }): HorizonProjection {
+export function horizonMercator(o: { azimuth: number; pxPerRad: number; x0: number; horizon: number; vScale?: number; centreX?: number }): HorizonProjection {
   const ky = o.pxPerRad * (o.vScale ?? 1)
+  const c = ((o.centreX ?? o.x0) - o.x0) / o.pxPerRad // the centre's azimuth, from `azimuth`
   return {
     horizon: o.horizon,
     toScreen: (d) => {
       const { alt, az } = altAz(d)
       const a = Math.min(alt, 89.5 * DEG)
-      return [o.x0 + wrap(az - o.azimuth) * o.pxPerRad, o.horizon - ky * Math.log(Math.tan(Math.PI / 4 + a / 2))]
+      return [o.x0 + (c + wrap(az - o.azimuth - c)) * o.pxPerRad, o.horizon - ky * Math.log(Math.tan(Math.PI / 4 + a / 2))]
     },
     fromScreen: (x, y) => fromAltAz(2 * Math.atan(Math.exp((o.horizon - y) / ky)) - Math.PI / 2, o.azimuth + (x - o.x0) / o.pxPerRad),
   }
