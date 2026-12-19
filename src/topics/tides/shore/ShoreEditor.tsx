@@ -304,7 +304,7 @@ export default function ShoreEditor() {
                 fill={v[3] === "s" ? "#fff" : v[3] === "w" ? "#888" : heightColour(v[2])}
                 stroke={i === sel ? "#ff0" : "#000"} strokeWidth={(i === sel ? 1.7 : 0.7) * u} />
               {labels && v[3] !== "s" && (
-                <text x={v[0] + 4 * u} y={v[1] - 4 * u} fontSize={9 * u} fill="#fff" stroke="#000" strokeWidth={2 * u} paintOrder="stroke"
+                <text x={v[0] + 5 * u} y={v[1] - 5 * u} fontSize={18 * u} fill="#fff" stroke="#000" strokeWidth={3 * u} paintOrder="stroke"
                   style={{ pointerEvents: "none" }}>{v[2]}</text>
               )}
             </g>

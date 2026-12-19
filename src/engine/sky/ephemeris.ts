@@ -31,6 +31,8 @@ export interface EclipticPosition {
   lon: number
   /** Distance in km. */
   dist: number
+  /** Ecliptic latitude, radians (the Moon only; the Sun's is zero). */
+  lat?: number
 }
 
 /** The Sun as seen from the Earth, `n` days after J2000. */
@@ -71,5 +73,5 @@ export function moonGeocentric(n: number): EclipticPosition {
     0.28 * sinD(318.3 + 6003.15 * T) -
     0.17 * sinD(217.6 - 407332.21 * T)
   const dist = (EARTH_RADIUS_KM / sinD(parallax)) * cosD(lat) // projected onto the ecliptic
-  return { lon: toJ2000(lon, n) * DEG, dist }
+  return { lon: toJ2000(lon, n) * DEG, dist, lat: lat * DEG }
 }

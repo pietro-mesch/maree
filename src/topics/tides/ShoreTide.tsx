@@ -38,6 +38,13 @@ const CAMERA = {
 const HORIZON = 0.65 // of the stage height, from the top
 const POLE_TOP = 0.1 // Polaris this far below the top (of the stage height)
 
+// Sun and Moon: plain discs (not to scale) drawn while they rise. Their real rising point is
+// on screen only around the summer solstice (near the fort); the rest of the year it is off to
+// the right. So the rising point slides with the declination, from true at the summer solstice
+// to RISE_AT at the winter one, and the body climbs along its true path from there.
+const DISC_SIZE = 0.025 // radius, in radians of sky (the real discs are 0.0045)
+const RISE_AT = 0.95 // of the stage width: the winter solstice rising point
+
 const dateFmt = new Intl.DateTimeFormat("it-IT", {
   weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
 })
@@ -75,7 +82,8 @@ export function ShoreTide() {
 
   return (
     <div ref={ref} className="diagram shore">
-      <HorizonSky date={date} site={CAMERA.site} projection={projection} stars={STARS} starSize={1.2} />
+      <HorizonSky date={date} site={CAMERA.site} projection={projection} stars={STARS} starSize={1.2}
+        discs={{ radius: DISC_SIZE * pxPerRad, risingAt: RISE_AT * W }} />
       <svg className="shore__land" width="100%" height="100%">
         {W > 0 && (
           <g transform={`translate(${ox} ${oy}) scale(${S})`}>
