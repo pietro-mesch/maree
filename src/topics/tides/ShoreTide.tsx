@@ -140,6 +140,7 @@ const STRIP_W = 220
 const STRIP_H = 44
 const STRIP_HOURS = 36 // shown around now
 const STRIP_MAX = 14 // m
+const LIGHT_STEP = 0.25 // h, day/night shading resolution
 
 /** The level over the day and a half around now. Drag it to move through time. */
 function TideStrip({ t, onScrub }: { t: number; onScrub: (dt: number) => void }) {
@@ -151,6 +152,13 @@ function TideStrip({ t, onScrub }: { t: number; onScrub: (dt: number) => void })
   const h0 = Math.floor((t - STRIP_HOURS / 2) / step) * step
   const path: string[] = []
   for (let h = h0; h <= h0 + STRIP_HOURS + step; h += step) path.push(`${x(h).toFixed(1)},${y(clock.level(h)).toFixed(1)}`)
+  // Day and night behind the curve: the panel is dark, so it is the daylight that is drawn, a
+  // pale band fading through twilight with the same curve as the sky. Also on a fixed grid.
+  // One horizontal gradient, so there are no seams between the samples.
+  const light: { x: number; a: number }[] = []
+  for (let h = h0; h <= h0 + STRIP_HOURS + step; h += LIGHT_STEP) {
+    light.push({ x: x(h), a: daylight((sunLocal(clock.date(h), CAMERA.site).alt * 180) / Math.PI) })
+  }
 
   const down = (e: PointerEvent<SVGSVGElement>) => {
     drag.current = e.clientX
@@ -167,6 +175,14 @@ function TideStrip({ t, onScrub }: { t: number; onScrub: (dt: number) => void })
     <svg width={STRIP_W} height={STRIP_H} style={{ cursor: "ew-resize", touchAction: "none", overflow: "hidden" }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <title>Livello dell'acqua, un giorno e mezzo. Trascina per spostarti nel tempo.</title>
+      <defs>
+        <linearGradient id="tide-strip-light" gradientUnits="userSpaceOnUse" x1={0} x2={STRIP_W} y1={0} y2={0}>
+          {light.map((b, i) => (
+            <stop key={i} offset={b.x / STRIP_W} stopColor={colors.sky} stopOpacity={0.3 * b.a} />
+          ))}
+        </linearGradient>
+      </defs>
+      <rect width={STRIP_W} height={STRIP_H} fill="url(#tide-strip-light)" />
       <polygon points={`0,${STRIP_H} ${path.join(" ")} ${STRIP_W},${STRIP_H}`} fill={colors.sea} fillOpacity={0.6} />
       <polyline points={path.join(" ")} fill="none" stroke={colors.seaFar} strokeWidth={1.5} />
       <line x1={STRIP_W / 2} x2={STRIP_W / 2} y1={0} y2={STRIP_H} stroke="var(--fg)" strokeWidth={1} />
