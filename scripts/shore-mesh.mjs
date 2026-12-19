@@ -2,6 +2,7 @@
  * Shore mesh files (src/topics/tides/shore/*.json): formatting, and the dev-server hooks the
  * shore editor (#/shore-editor) uses to load its reference photo and save the mesh.
  */
+import { createHash } from "node:crypto"
 import { createReadStream, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, extname, join, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -28,6 +29,9 @@ function validMesh(m) {
   )
 }
 
+/** The version tag the editor sends as If-Match: SHA-1 of the vertex list's JSON (see useSaveGuard). */
+const versionOf = (vertices) => createHash("sha1").update(JSON.stringify(vertices)).digest("hex")
+
 /** Vite plugin, dev server only. */
 export function shoreEditor() {
   return {
@@ -45,9 +49,10 @@ export function shoreEditor() {
         if (type) res.setHeader("Content-Type", type)
         createReadStream(file).pipe(res)
       })
-      // POST /__shore/save/<name> with { mesh, base }: write src/topics/tides/shore/<name>.json.
-      // `base` is the vertex list the editor loaded; if the file no longer has it, someone saved
-      // since (another tab or window) and the save is refused with 409, not silently overwritten.
+      // POST /__shore/save/<name> with { mesh }: write src/topics/tides/shore/<name>.json.
+      // If-Match carries the version of the vertex list the editor loaded; if the file no longer
+      // has it, someone saved since (another tab or window) and the save is refused with 412,
+      // not silently overwritten. A new file needs no If-Match.
       server.middlewares.use("/__shore/save/", (req, res) => {
         const name = (req.url ?? "").replace(/^\//, "").split("?")[0]
         if (req.method !== "POST" || !/^[a-z0-9-]+$/.test(name)) {
@@ -58,13 +63,13 @@ export function shoreEditor() {
         req.on("data", (c) => (body += c))
         req.on("end", () => {
           try {
-            const { mesh, base } = JSON.parse(body)
-            if (!validMesh(mesh) || !Array.isArray(base)) throw new Error("not a shore mesh")
+            const { mesh } = JSON.parse(body)
+            if (!validMesh(mesh)) throw new Error("not a shore mesh")
             const path = join(MESH_DIR, name + ".json")
             if (existsSync(path)) {
-              const current = JSON.parse(readFileSync(path, "utf8")).vertices
-              if (JSON.stringify(current) !== JSON.stringify(base)) {
-                res.statusCode = 409
+              const expected = (req.headers["if-match"] ?? "").replace(/^W\/|"/g, "")
+              if (expected !== versionOf(JSON.parse(readFileSync(path, "utf8")).vertices)) {
+                res.statusCode = 412
                 return res.end("the file changed on disk since this tab loaded it")
               }
             }

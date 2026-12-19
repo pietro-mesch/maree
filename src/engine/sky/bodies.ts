@@ -1,0 +1,129 @@
+import { clamp } from "../anim"
+import { DEG, type Vec3 } from "../math"
+import { type RGB, ramp, rgbCss } from "../colour"
+import { type ENU, type HorizonProjection, fromAltAz, toENU } from "./horizon"
+import type { SkyAt, SkyBody } from "./skyAt"
+
+/**
+ * The Sun and the Moon as discs on a horizon drawing: where they go (`placeBodies`) and how
+ * they look (`drawSunDisc`, `drawMoonDisc`). Drawing takes plain numbers, so other views can
+ * reuse the phase drawing.
+ */
+
+/**
+ * Poetic licence for risings off screen to the right: a body whose true rising point is beyond
+ * `maxX` rises at `maxX` instead, and its whole path for the day is moved left with it. Rising
+ * points are eased towards the cap over the last `ease` px, so they still drift with the
+ * seasons; those short of `maxX − ease` stay true.
+ */
+export interface Rising {
+  maxX: number
+  ease: number
+}
+
+export interface PlacedBody {
+  /** Where to draw it, screen px. */
+  x: number
+  y: number
+  /** How far it was moved sideways (0 when true). */
+  dx: number
+  /** Above the horizon (but for a sliver). */
+  shown: boolean
+  /** Altitude in degrees. */
+  alt: number
+}
+
+export interface PlacedBodies {
+  sun: PlacedBody
+  /** Also the phase (cos of the Sun–Moon angle) and the screen angle its lit limb faces. */
+  moon: PlacedBody & { cosElongation: number; limbAngle: number }
+  /** The Sun's direction as drawn: give it to the sky, so its glow goes where the disc is. */
+  skySun: ENU
+}
+
+/** Where the Sun and the Moon are drawn on `projection`, with the `rising` licence if given. */
+export function placeBodies(sky: SkyAt, projection: HorizonProjection, rising?: Rising): PlacedBodies {
+  const cosLat = Math.cos(sky.site.lat * DEG)
+  const sun = place(sky.sun, projection, cosLat, rising)
+  const moon = place(sky.moon, projection, cosLat, rising)
+  return {
+    sun,
+    moon: { ...moon, cosElongation: sky.moon.cosElongation, limbAngle: limbAngle(sky, projection) },
+    skySun: sun.dx !== 0 ? projection.fromScreen(sun.x, sun.y) : sky.sun.enu,
+  }
+}
+
+/**
+ * The sideways move depends only on the declination, which changes slowly, so it is the same
+ * all day: the body keeps its true path's shape and speed and never doubles back. The lie is
+ * out of sight: wherever a body needs moving, its true path from the rising point on (and due
+ * south) is off screen to the right.
+ */
+function place(b: SkyBody, projection: HorizonProjection, cosLat: number, rising?: Rising): PlacedBody {
+  const [x, y] = projection.toScreen(b.enu)
+  let dx = 0
+  if (rising) {
+    // Rising azimuth for this declination: cos az = sin δ / cos φ (from north, through east).
+    const rx = projection.toScreen(fromAltAz(0, Math.acos(clamp(b.eq[2] / cosLat, -1, 1))))[0]
+    const knee = rising.maxX - rising.ease
+    if (rx > knee) dx = knee + rising.ease * Math.tanh((rx - knee) / rising.ease) - rx // smooth cap at maxX
+  }
+  return { x: x + dx, y, dx, shown: b.enu[2] > -0.02, alt: b.alt }
+}
+
+/**
+ * The screen angle from the Moon towards the Sun along the sky: step a little from the Moon
+ * towards the Sun and see which way that goes on screen. A sideways move leaves it unchanged.
+ */
+function limbAngle(sky: SkyAt, projection: HorizonProjection) {
+  const m = sky.moon.eq
+  const s = sky.sun.eq
+  const c = sky.moon.cosElongation
+  const t: Vec3 = [s[0] - c * m[0], s[1] - c * m[1], s[2] - c * m[2]]
+  const e = 0.01 / (Math.hypot(t[0], t[1], t[2]) || 1)
+  const a = projection.toScreen(sky.moon.enu)
+  const b = projection.toScreen(toENU(m[0] + e * t[0], m[1] + e * t[1], m[2] + e * t[2], sky.frame))
+  return Math.atan2(b[1] - a[1], b[0] - a[0])
+}
+
+/** The Sun's colour by altitude (degrees): red at the horizon, through gold to white. */
+const SUN_RAMP: readonly (readonly [number, RGB])[] = [
+  [-1, [255, 96, 48]], [2, [255, 128, 60]], [6, [255, 176, 82]], [12, [255, 222, 150]], [25, [255, 246, 222]],
+]
+
+/** The Sun as a plain disc, coloured by its altitude in degrees. */
+export function drawSunDisc(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, altDeg: number) {
+  ctx.fillStyle = rgbCss(ramp(SUN_RAMP, altDeg))
+  ctx.beginPath()
+  ctx.arc(x, y, R, 0, 2 * Math.PI)
+  ctx.fill()
+}
+
+/**
+ * The Moon's disc with its phase. The lit fraction comes from the angle between the Sun and the
+ * Moon as seen from the Earth (the elongation ψ): k = (1 − cos ψ) / 2, and the lit limb faces
+ * the Sun, at `limbAngle` on screen. The terminator is half an ellipse of half-width R·cos ψ.
+ * `glow`: 0 by day, 1 at night, how much the lit part glows. The context must be scaled by `dpr`.
+ */
+export function drawMoonDisc(
+  ctx: CanvasRenderingContext2D, x: number, y: number, R: number,
+  cosElongation: number, limbAngle: number, glow: number, dpr: number,
+) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(limbAngle) // the Sun is towards +x
+  ctx.fillStyle = "rgb(0 0 0 / 0.12)" // the dark part: the sky behind it, a shade darker
+  ctx.beginPath()
+  ctx.arc(0, 0, R, 0, 2 * Math.PI)
+  ctx.fill()
+  const ex = R * cosElongation // terminator half-width: +R new, 0 quarter, −R full
+  ctx.fillStyle = "#f1eee2"
+  ctx.shadowColor = `rgb(241 238 226 / ${0.85 * glow})`
+  ctx.shadowBlur = R * 0.9 * glow * dpr // shadows ignore the transform
+  ctx.beginPath()
+  ctx.moveTo(0, -R)
+  ctx.arc(0, 0, R, -Math.PI / 2, Math.PI / 2) // the sunward half
+  ctx.ellipse(0, 0, Math.max(0.01, Math.abs(ex)), R, 0, Math.PI / 2, -Math.PI / 2, ex > 0)
+  ctx.fill()
+  ctx.restore()
+}

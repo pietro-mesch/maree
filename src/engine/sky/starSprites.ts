@@ -1,4 +1,4 @@
-import { bvToColour } from "./stars"
+import { BV_BUCKETS, bvToColour } from "./stars"
 
 /**
  * Star dots drawn once into an atlas (a size × colour grid of soft discs) and stamped with
@@ -8,7 +8,8 @@ import { bvToColour } from "./stars"
 const SIZES = 16
 const R_MIN = 0.35 // CSS px
 const R_MAX = 3.6
-const BV = [-0.3, 0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.9]
+const BV = BV_BUCKETS
+const SIZE_STEP = (SIZES - 1) / Math.log(R_MAX / R_MIN)
 
 interface Atlas {
   canvas: HTMLCanvasElement
@@ -46,10 +47,11 @@ function getAtlas(dpr: number): Atlas {
 }
 
 /**
- * Stamp a star at (x, y) in CSS px. The context must be scaled by `dpr` (setTransform(dpr, …)).
- * Radii below the smallest sprite fade out instead of shrinking further.
+ * Stamp a star at (x, y) in CSS px, radius `r`, colour `bucket` (an index into BV_BUCKETS:
+ * `Stars.bvBucket`, or `bvBucket(bv)`). The context must be scaled by `dpr`
+ * (setTransform(dpr, …)). Radii below the smallest sprite fade out instead of shrinking further.
  */
-export function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, bv: number, alpha: number, dpr: number) {
+export function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, bucket: number, alpha: number, dpr: number) {
   const a = getAtlas(dpr)
   let o = alpha
   if (r < R_MIN) {
@@ -57,9 +59,8 @@ export function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r:
     r = R_MIN
   }
   if (o < 0.01) return
-  const i = Math.min(SIZES - 1, Math.round((Math.log(r / R_MIN) / Math.log(R_MAX / R_MIN)) * (SIZES - 1)))
-  let j = 0
-  for (let k = 1; k < BV.length; k++) if (Math.abs(BV[k] - bv) < Math.abs(BV[j] - bv)) j = k
+  const i = Math.min(SIZES - 1, Math.round(Math.log(r / R_MIN) * SIZE_STEP))
+  const j = bucket
   const s = a.cell / dpr
   ctx.globalAlpha = Math.min(1, o)
   ctx.drawImage(a.canvas, i * a.cell, j * a.cell, a.cell, a.cell, x - s / 2, y - s / 2, s, s)

@@ -22,10 +22,11 @@ function useHashRoute() {
 
 export default function App() {
   const route = useHashRoute()
-  if (ShoreEditor && route === "shore-editor") {
+  const editor = route.match(/^shore-editor(?:\/([\w-]+))?$/) // #/shore-editor or #/shore-editor/<mesh name>
+  if (ShoreEditor && editor) {
     return (
       <Suspense fallback={<div className="loading">Loading…</div>}>
-        <ShoreEditor />
+        <ShoreEditor name={editor[1]} />
       </Suspense>
     )
   }

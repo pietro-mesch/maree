@@ -1,3 +1,5 @@
+import { DEG } from "../math"
+
 /**
  * Where the Sun and Moon are, for a real date. Low-precision formulas from the Astronomical
  * Almanac (Sun ~0.01°, Moon ~0.3° in longitude), good for drawings, not for navigation.
@@ -7,7 +9,6 @@
  * tilted ~5°) are dropped: everything is projected onto the plane of the ecliptic.
  */
 
-const DEG = Math.PI / 180
 const J2000_MS = Date.UTC(2000, 0, 1, 12) // JD 2451545.0
 const DAY_MS = 86_400_000
 

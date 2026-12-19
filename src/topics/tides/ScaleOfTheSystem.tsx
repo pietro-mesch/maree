@@ -1,8 +1,7 @@
-import { useState } from "react"
 import { Circle, Polyline, Text } from "mafs"
 import {
-  Diagram, EARTH_RADIUS_KM, Scene, Shot, StarfieldFile, Starfield, cameraAt, dateAfter, daysSinceJ2000,
-  earthHeliocentric, loadStars, makeView, moonGeocentric, useSimTime,
+  Diagram, EARTH_RADIUS_KM, PlayButton, Scene, Shot, StarfieldFile, Starfield, cameraAt, dateAfter, daysSinceJ2000,
+  earthHeliocentric, loadStars, makeView, moonGeocentric, useSimClock,
 } from "../../engine"
 import starfield from "../../data/starfield.json"
 import { polar } from "./model"
@@ -98,9 +97,8 @@ export const SHOTS: Shot[] = [
 ]
 
 export function ScaleOfTheSystem({ p }: { p: number }) {
-  const [playing, setPlaying] = useState(true)
-  const [rate, setRate] = useState(5) // days per second
-  const [t] = useSimTime({ rate, playing })
+  const sim = useSimClock({ rate: 5 }) // days per second
+  const { t, rate, setRate } = sim
 
   const cam = cameraAt(SHOTS, p)
   const world = cam.place(scene, t)
@@ -117,7 +115,7 @@ export function ScaleOfTheSystem({ p }: { p: number }) {
       backdrop={(toPx) => <Starfield stars={STARS} pivot={toPx(view.pt(world.origin))} angle={world.angle} />}
       overlay={
         <>
-          <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ Pausa" : "▶ Avvia"}</button>
+          <PlayButton playing={sim.playing} onToggle={sim.toggle} play="▶ Avvia" pause="❚❚ Pausa" />
           <label>
             velocità
             <input type="range" min={Math.log(0.5)} max={Math.log(100)} step={0.01} value={Math.log(rate)}

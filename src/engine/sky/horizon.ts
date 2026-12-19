@@ -1,3 +1,5 @@
+import { clamp } from "../anim"
+import { DEG, type Vec3 } from "../math"
 import { daysSinceJ2000, sunGeocentric } from "./ephemeris"
 
 /**
@@ -7,8 +9,6 @@ import { daysSinceJ2000, sunGeocentric } from "./ephemeris"
  * Positions stay in the J2000 frame of the star catalogue and the ephemeris; the ~0.35°
  * of precession since then is far below what a drawing shows.
  */
-
-const DEG = Math.PI / 180
 
 /** Obliquity of the ecliptic at J2000. */
 export const OBLIQUITY = 23.4392911 * DEG
@@ -26,7 +26,7 @@ export type ENU = [number, number, number]
 export const gmst = (date: Date | number) => ((280.46061837 + 360.98564736629 * daysSinceJ2000(date)) % 360) * DEG
 
 /** Ecliptic longitude and latitude (radians) → equatorial unit vector (x to the equinox, z to the pole). */
-export function eclipticToEquatorial(lon: number, lat: number): [number, number, number] {
+export function eclipticToEquatorial(lon: number, lat: number): Vec3 {
   const x = Math.cos(lat) * Math.cos(lon)
   const y = Math.cos(lat) * Math.sin(lon)
   const z = Math.sin(lat)
@@ -41,9 +41,17 @@ export function eclipticToEquatorial(lon: number, lat: number): [number, number,
  * `localFrame` and call this in the loop.
  */
 export function toENU(x: number, y: number, z: number, f: LocalFrame): ENU {
+  return toENUInto(x, y, z, f, [0, 0, 0])
+}
+
+/** `toENU` writing into `out` (returned): no allocation, for loops over many stars. */
+export function toENUInto(x: number, y: number, z: number, f: LocalFrame, out: ENU): ENU {
   const cH = x * f.cosT + y * f.sinT // cos δ cos H
   const sH = x * f.sinT - y * f.cosT // cos δ sin H
-  return [-sH, f.cosP * z - f.sinP * cH, f.sinP * z + f.cosP * cH]
+  out[0] = -sH
+  out[1] = f.cosP * z - f.sinP * cH
+  out[2] = f.sinP * z + f.cosP * cH
+  return out
 }
 
 export interface LocalFrame {
@@ -67,7 +75,7 @@ export function sunLocal(date: Date | number, site: Site) {
   return { enu, ...altAz(enu) }
 }
 
-export const altAz = ([e, n, u]: ENU) => ({ alt: Math.asin(Math.max(-1, Math.min(1, u))), az: Math.atan2(e, n) })
+export const altAz = ([e, n, u]: ENU) => ({ alt: Math.asin(clamp(u, -1, 1)), az: Math.atan2(e, n) })
 
 export const fromAltAz = (alt: number, az: number): ENU => [Math.cos(alt) * Math.sin(az), Math.cos(alt) * Math.cos(az), Math.sin(alt)]
 
@@ -75,7 +83,11 @@ export const fromAltAz = (alt: number, az: number): ENU => [Math.cos(alt) * Math
 export interface HorizonProjection {
   /** Screen y of the horizon. */
   horizon: number
+  /** Changes exactly when the mapping does: for caches of anything computed from it. */
+  key: string
   toScreen(d: ENU): [number, number]
+  /** `toScreen` for a direction given as components, writing into `out` (returned): no allocation. */
+  toScreenInto(e: number, n: number, u: number, out: [number, number]): [number, number]
   fromScreen(x: number, y: number): ENU
 }
 
@@ -89,20 +101,28 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
  * Azimuth `azimuth` is at screen x `x0`. The full turn of azimuth is laid out across 360° of
  * width centred on `centreX` (default `x0`): give the middle of the screen, so that on a very
  * wide one the seam, where directions jump to the other end, stays off both edges.
+ * Altitudes are clamped to ±89.5° (the poles of the projection are at infinity).
  */
 export function horizonMercator(o: { azimuth: number; pxPerRad: number; x0: number; horizon: number; vScale?: number; centreX?: number }): HorizonProjection {
   const ky = o.pxPerRad * (o.vScale ?? 1)
   const c = ((o.centreX ?? o.x0) - o.x0) / o.pxPerRad // the centre's azimuth, from `azimuth`
+  const toScreenInto = (e: number, n: number, u: number, out: [number, number]): [number, number] => {
+    // ln tan(45° + alt/2) = atanh(sin alt): straight from the up component, no trigonometry.
+    const s = clamp(u, -U_MAX, U_MAX)
+    out[0] = o.x0 + (c + wrap(Math.atan2(e, n) - o.azimuth - c)) * o.pxPerRad
+    out[1] = o.horizon - ky * 0.5 * Math.log((1 + s) / (1 - s))
+    return out
+  }
   return {
     horizon: o.horizon,
-    toScreen: (d) => {
-      const { alt, az } = altAz(d)
-      const a = Math.min(alt, 89.5 * DEG)
-      return [o.x0 + (c + wrap(az - o.azimuth - c)) * o.pxPerRad, o.horizon - ky * Math.log(Math.tan(Math.PI / 4 + a / 2))]
-    },
+    key: `mercator ${o.azimuth} ${o.pxPerRad} ${o.x0} ${o.horizon} ${ky} ${c}`,
+    toScreen: (d) => toScreenInto(d[0], d[1], d[2], [0, 0]),
+    toScreenInto,
     fromScreen: (x, y) => fromAltAz(2 * Math.atan(Math.exp((o.horizon - y) / ky)) - Math.PI / 2, o.azimuth + (x - o.x0) / o.pxPerRad),
   }
 }
+
+const U_MAX = Math.sin(89.5 * DEG)
 
 /** Mercator height of an altitude, in units of the scale: y = horizon − scale · mercatorY(alt). */
 export const mercatorY = (alt: number) => Math.log(Math.tan(Math.PI / 4 + alt / 2))

@@ -1,3 +1,5 @@
+import { DEG } from "../../engine/math"
+
 /**
  * A tide-gauge record from scripts/build-tides.mjs (src/data/tides-<station>.json), turned into a
  * smooth water level you can read at any time, looping forever.
@@ -40,7 +42,7 @@ export function makeTideClock(file: TideRecordFile): TideClock {
   const cs = file.constituents.map((c) => ({
     w: (2 * Math.PI * c.cycles) / hours, // rad per hour
     amp: c.amp,
-    phase: (c.phase * Math.PI) / 180,
+    phase: c.phase * DEG,
   }))
   const tide = (t: number) => cs.reduce((y, c) => y + c.amp * Math.cos(c.w * t - c.phase), file.mean)
 

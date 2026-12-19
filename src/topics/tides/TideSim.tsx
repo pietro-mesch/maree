@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Circle, MovablePoint, Polygon, Text } from "mafs"
-import { Diagram, trans, useAnimationFrame, useSpring } from "../../engine"
+import { Diagram, PlayButton, trans, useAnimationFrame, useSpring } from "../../engine"
 import { V, add, angle, clampRadius, mode, modeHeight, polar, ring, rotate } from "./model"
 import { colors } from "./theme"
 
@@ -38,7 +38,7 @@ export function TideSim({ p }: { p: number }) {
       viewBox={{ x: [-4.6, 4.6], y: [-4.2, 4.2] }}
       overlay={
         <>
-          <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ Pause orbit" : "▶ Play orbit"}</button>
+          <PlayButton playing={playing} onToggle={() => setPlaying(!playing)} play="▶ Play orbit" pause="❚❚ Pause orbit" />
           <label>
             stiffness
             <input type="range" min={2} max={100} step={1} value={stiffness}

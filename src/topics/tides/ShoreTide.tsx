@@ -1,35 +1,38 @@
-import { PointerEvent, useRef, useState } from "react"
+import { useMemo, useRef } from "react"
 import {
-  HorizonSky, StarfieldFile, daylight, fromAltAz, goldenHour, hexToRgb, horizonMercator, loadStars, mercatorY, mixRgb, rgbCss,
-  skyColour, skyState, sunLocal, useAnimationFrame, useElementSize, useInView, useStageInsets,
+  DEG, HorizonSky, PlayButton, RAD, RateSelect, StarfieldFile, TimeStrip, calibrate, dayNightPalette, daylight, fromAltAz,
+  layoutUnderSky, loadStars, placeBodies, skyAt, skyColour, skyState, sunLocal, useElementSize, useInView, useSimClock,
+  useStageInsets, type ENU,
 } from "../../engine"
 import record from "../../data/tides-saint-malo.json"
 import starfield from "../../data/starfield.json"
 import mesh from "./shore/saint-malo.json"
 import { ShoreMeshFile, ShorePalette, ShoreScene, dayPalette, useTerrain } from "./shore/ShoreScene"
 import { makeTideClock, TideRecordFile } from "./tideRecord"
-import { colors } from "./theme"
+import { colors, shoreNight } from "./theme"
 
 const shore = mesh as ShoreMeshFile
 const clock = makeTideClock(record as TideRecordFile)
 const STARS = loadStars(starfield as StarfieldFile) // shared with the other sky scenes
+const MAX_MAG = 5.5 // fainter stars barely show on this sky, and cost the most to draw
 const SPEEDS = [0.5, 1, 3, 12] // hours of tide per second
 const WET_HOURS = 2 // sand stays dark this long after the water leaves it
 const START = 6 // hours into the record: the first low water
-const DEG = Math.PI / 180
+
+/** Where the reference photo was taken. */
+const SITE = { lat: 48.6513817, lon: -2.0248073 }
 
 /**
- * Where the reference photo was taken and which way it looks. Calibrated on two landmarks:
- * Fort National (48.6550, −2.0232: bearing 16.4°, at photo x ≈ 312) and the Pointe de la
- * Varde (48.6827, −1.9892: bearing 36.9°, x ≈ 428, the left end of the far coast). Their
- * spacing gives the scale, which says the photo is very wide-angle (~120° across).
+ * Which way the photo looks, from two landmarks in it. Their spacing gives the scale, which
+ * says the photo is very wide-angle (~120° across).
  */
-const CAMERA = {
-  site: { lat: 48.6513817, lon: -2.0248073 },
-  azimuth: 21 * DEG, // the direction photo x = cx looks in
-  cx: 340,
-  pxPerDeg: 5.66, // photo px per degree of azimuth
-}
+const CAMERA = calibrate(
+  SITE,
+  { lat: 48.655, lon: -2.0232, x: 312 }, // Fort National
+  { lat: 48.6827, lon: -1.9892, x: 428 }, // the Pointe de la Varde, the left end of the far coast
+)
+/** Out to sea beyond the fort: the sky's colour there tints the far sea. */
+const LOOK = CAMERA.azimuth0 + 340 / CAMERA.pxPerRad
 
 // Layout: the horizon sits at a fixed height on the stage, and one scale serves land and sky,
 // chosen so Polaris (altitude = latitude, due north) lands near the top. The photo hangs from
@@ -40,10 +43,10 @@ const POLE_TOP = 0.1 // Polaris this far below the top (of the stage height)
 
 // Sun and Moon: plain discs (not to scale) drawn while above the horizon. They rise at their
 // true point if it is on screen, which on a wide one is all year; otherwise no further right
-// than RISE_MAX, eased in over the last RISE_EASE, with the day's whole path moved left to match.
+// than 0.95 of the width, eased in over the last 0.25 radians (14°), with the day's whole
+// path moved left to match.
 const DISC_SIZE = 0.025 // radius, in radians of sky (the real discs are 0.0045)
-const RISE_MAX = 0.95 // of the stage width: the rightmost rising point
-const RISE_EASE = 0.25 // radians of sky (14°)
+const RISING = { max: 0.95, ease: 0.25 }
 
 const dateFmt = new Intl.DateTimeFormat("it-IT", {
   weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
@@ -60,48 +63,44 @@ export function ShoreTide() {
   const { width: W, height: H } = useElementSize(ref)
   const insets = useStageInsets()
   const terrain = useTerrain(shore)
-  const [t, setT] = useState(START)
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(1)
-  useAnimationFrame((dt) => setT((x) => x + dt * speed), playing && inView)
+  const sim = useSimClock({ start: START, active: inView })
+  const t = sim.t
   const level = clock.level(t)
   const wetLevel = clock.recentMax(t, WET_HOURS)
   const date = clock.date(t)
 
   // Place the photo, then hang the sky on it.
-  const horizon = HORIZON * H
-  const pxPerRad = Math.max(1, (horizon - POLE_TOP * H) / mercatorY(CAMERA.site.lat * DEG)) // sky and land alike
-  const S = pxPerRad / (CAMERA.pxPerDeg / DEG) // screen px per photo px
-  const ox = insets.left
-  const oy = horizon - shore.horizon * S
-  const x0 = ox + CAMERA.cx * S // looking along CAMERA.azimuth
-  const projection = horizonMercator({ azimuth: CAMERA.azimuth, pxPerRad, x0, horizon, centreX: W / 2 })
-
-  const palette = shorePalette(date)
+  const layout = useMemo(
+    () => layoutUnderSky({
+      width: W, height: H, left: insets.left, camera: CAMERA, photoHorizon: shore.horizon,
+      horizon: HORIZON, poleTop: POLE_TOP, rising: RISING,
+    }),
+    [W, H, insets.left],
+  )
+  const { S, ox, oy } = layout
+  const sky = skyAt(date, SITE)
+  const bodies = placeBodies(sky, layout.projection, layout.rising)
+  const palette = shorePalette(sky.sun.alt, bodies.skySun)
 
   return (
     <div ref={ref} className="diagram shore">
-      <HorizonSky date={date} site={CAMERA.site} projection={projection} stars={STARS} starSize={1.2}
-        discs={{ radius: DISC_SIZE * pxPerRad, rising: { maxX: RISE_MAX * W, ease: RISE_EASE * pxPerRad } }} />
+      <HorizonSky sky={sky} projection={layout.projection} stars={STARS} starSize={1.2} maxMag={MAX_MAG}
+        discs={{ radius: DISC_SIZE * layout.pxPerRad, at: bodies }} />
       <svg className="shore__land" width="100%" height="100%">
         {W > 0 && (
           <g transform={`translate(${ox} ${oy}) scale(${S})`}>
             <ShoreScene mesh={shore} terrain={terrain} level={level} wetLevel={wetLevel} palette={palette}
-              open={{ x: [-ox / S, (W - ox) / S], y: [0, Math.max(shore.height, (H - oy) / S)] }} />
+              area={{ x: [-ox / S, (W - ox) / S], y: [0, Math.max(shore.height, (H - oy) / S)] }} />
           </g>
         )}
       </svg>
       <div className="diagram__overlay shore__overlay">
-        <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ Pausa" : "▶ Avvia"}</button>
-        <label>
-          velocità
-          <select value={speed} onChange={(e) => setSpeed(+e.target.value)}>
-            {SPEEDS.map((s) => (
-              <option key={s} value={s}>{s} h/s</option>
-            ))}
-          </select>
-        </label>
-        <TideStrip t={t} onScrub={(dt) => setT((x) => x + dt)} />
+        <PlayButton playing={sim.playing} onToggle={sim.toggle} play="▶ Avvia" pause="❚❚ Pausa" />
+        <RateSelect label="velocità" value={sim.rate} options={SPEEDS} unit="h/s" onChange={sim.setRate} />
+        <TimeStrip t={t} span={36} step={0.5} value={clock.level} range={[0, 14]} shade={daylightAt} shadeStep={0.25}
+          colours={{ fill: colors.sea, line: colors.seaFar, shade: colors.sky }}
+          title="Livello dell'acqua, un giorno e mezzo. Trascina per spostarti nel tempo."
+          onScrub={(dt) => sim.setT((x) => x + dt)} />
         <span style={{ fontVariantNumeric: "tabular-nums", minWidth: "15ch" }}>
           <b style={{ color: "var(--fg)" }}>{level.toFixed(1)} m</b>
           <br />
@@ -113,79 +112,30 @@ export function ShoreTide() {
 }
 
 /**
- * Land and water colours for the time of day: day colours fading to bluer, darker night ones,
- * warmed at sunrise and sunset; the far sea also takes on the colour of the sky above it.
+ * Land and water colours for the time of day (`sunAlt` in degrees): day colours fading to
+ * bluer, darker night ones, warmed at sunrise and sunset; the far sea also takes on the colour
+ * of the sky above it (lit by the Sun as drawn, `skySun`).
  */
-function shorePalette(date: Date): ShorePalette {
-  const sun = sunLocal(date, CAMERA.site)
-  const h = sun.alt / DEG
-  const L = daylight(h)
-  const warm = goldenHour(h) * 0.22
-  const byDay = (night: string, day: string) => mixRgb(hexToRgb(night), hexToRgb(day), L)
-  const land = (night: string, day: string) => rgbCss(mixRgb(byDay(night, day), hexToRgb(colors.sunset), warm))
-  const skyAtHorizon = skyColour(fromAltAz(3 * DEG, CAMERA.azimuth), skyState(sun.enu))
-  return {
-    ...dayPalette,
-    sea: rgbCss(byDay(colors.nightSea, colors.sea)),
-    seaFar: rgbCss(mixRgb(byDay(colors.nightSeaFar, colors.seaFar), skyAtHorizon, 0.4)),
-    sand: land(colors.nightSand, colors.sand),
-    wetSand: land(colors.nightWetSand, colors.wetSand),
-    wall: land(colors.nightWall, colors.wall),
-    foam: rgbCss(byDay(colors.nightFoam, colors.foam)),
-  }
+function shorePalette(sunAlt: number, skySun: ENU): ShorePalette {
+  return dayNightPalette(dayPalette, shoreNight, sunAlt, {
+    warm: { colour: colors.sunset, amount: 0.22, keys: ["sand", "wetSand", "wall"] },
+    tint: { colour: skyColour(fromAltAz(3 * DEG, LOOK), skyState(skySun)), amount: 0.4, keys: ["seaFar"] },
+  })
 }
 
-const STRIP_W = 220
-const STRIP_H = 44
-const STRIP_HOURS = 36 // shown around now
-const STRIP_MAX = 14 // m
-const LIGHT_STEP = 0.25 // h, day/night shading resolution
-
-/** The level over the day and a half around now. Drag it to move through time. */
-function TideStrip({ t, onScrub }: { t: number; onScrub: (dt: number) => void }) {
-  const drag = useRef<number | null>(null)
-  const x = (h: number) => ((h - t) / STRIP_HOURS + 0.5) * STRIP_W
-  const y = (m: number) => STRIP_H - (m / STRIP_MAX) * STRIP_H
-  // Sample on a grid fixed in time, so the curve slides instead of shimmering.
-  const step = 0.5
-  const h0 = Math.floor((t - STRIP_HOURS / 2) / step) * step
-  const path: string[] = []
-  for (let h = h0; h <= h0 + STRIP_HOURS + step; h += step) path.push(`${x(h).toFixed(1)},${y(clock.level(h)).toFixed(1)}`)
-  // Day and night behind the curve: the panel is dark, so it is the daylight that is drawn, a
-  // pale band fading through twilight with the same curve as the sky. Also on a fixed grid.
-  // One horizontal gradient, so there are no seams between the samples.
-  const light: { x: number; a: number }[] = []
-  for (let h = h0; h <= h0 + STRIP_HOURS + step; h += LIGHT_STEP) {
-    light.push({ x: x(h), a: daylight((sunLocal(clock.date(h), CAMERA.site).alt * 180) / Math.PI) })
+/**
+ * The tide strip's day and night band: how lit it is at `h` hours into the record, faded to
+ * the panel. Its samples sit on a quarter-hour grid fixed in time, so they are cached: while
+ * playing, only the newest one is computed.
+ */
+const lightCache = new Map<number, number>()
+function daylightAt(h: number) {
+  const k = Math.round(h * 4)
+  let a = lightCache.get(k)
+  if (a === undefined) {
+    if (lightCache.size > 5000) lightCache.clear()
+    a = 0.3 * daylight(sunLocal(clock.date(k / 4), SITE).alt * RAD)
+    lightCache.set(k, a)
   }
-
-  const down = (e: PointerEvent<SVGSVGElement>) => {
-    drag.current = e.clientX
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  const move = (e: PointerEvent<SVGSVGElement>) => {
-    if (drag.current == null) return
-    onScrub((-(e.clientX - drag.current) / STRIP_W) * STRIP_HOURS)
-    drag.current = e.clientX
-  }
-  const up = () => (drag.current = null)
-
-  return (
-    <svg width={STRIP_W} height={STRIP_H} style={{ cursor: "ew-resize", touchAction: "none", overflow: "hidden" }}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <title>Livello dell'acqua, un giorno e mezzo. Trascina per spostarti nel tempo.</title>
-      <defs>
-        <linearGradient id="tide-strip-light" gradientUnits="userSpaceOnUse" x1={0} x2={STRIP_W} y1={0} y2={0}>
-          {light.map((b, i) => (
-            <stop key={i} offset={b.x / STRIP_W} stopColor={colors.sky} stopOpacity={0.3 * b.a} />
-          ))}
-        </linearGradient>
-      </defs>
-      <rect width={STRIP_W} height={STRIP_H} fill="url(#tide-strip-light)" />
-      <polygon points={`0,${STRIP_H} ${path.join(" ")} ${STRIP_W},${STRIP_H}`} fill={colors.sea} fillOpacity={0.6} />
-      <polyline points={path.join(" ")} fill="none" stroke={colors.seaFar} strokeWidth={1.5} />
-      <line x1={STRIP_W / 2} x2={STRIP_W / 2} y1={0} y2={STRIP_H} stroke="var(--fg)" strokeWidth={1} />
-      <circle cx={STRIP_W / 2} cy={y(clock.level(t))} r={3} fill="var(--fg)" />
-    </svg>
-  )
+  return a
 }

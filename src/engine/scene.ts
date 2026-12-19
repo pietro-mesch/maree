@@ -1,4 +1,5 @@
 import { clamp, lerp, trans } from "./anim"
+import { DEG } from "./math"
 
 /**
  * Scenes whose sizes span many orders of magnitude (planets and orbits, atoms and molecules…).
@@ -154,7 +155,7 @@ function frameOf(shot: Shot, placed: Record<string, Placed>): { origin: Vec2; an
   if (f.rotateWith) {
     const b = placed[f.rotateWith]
     const theta = Math.atan2(b.system[1] - b.orbitCentre[1], b.system[0] - b.orbitCentre[0])
-    angle = ((f.direction ?? 0) * Math.PI) / 180 - theta
+    angle = (f.direction ?? 0) * DEG - theta
   }
   return { origin, angle }
 }

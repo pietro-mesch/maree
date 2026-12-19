@@ -6,6 +6,7 @@
  * One catalogue serves every scene: the whole sky, unpacked once per page (`loadStars` caches
  * by file), and each scene projects it with its own camera.
  */
+import { DEG } from "../math"
 import { eclipticToEquatorial } from "./horizon"
 
 export interface StarfieldFile {
@@ -22,22 +23,19 @@ export interface Stars {
   /** Faintest magnitude in the data. */
   limit: number
   count: number
-  /** J2000 ecliptic longitude and latitude, radians. */
-  lon: Float32Array
-  lat: Float32Array
   /** Visual magnitude. */
   mag: Float32Array
   /** B−V colour index (0.65, the Sun's, where the catalogue has none). */
   bv: Float32Array
   /** CSS colour per star. */
   colour: string[]
+  /** Nearest of BV_BUCKETS per star: the sprite row to stamp (see starSprites). */
+  bvBucket: Uint8Array
   /** J2000 equatorial unit vectors: x to the equinox, z to the north celestial pole. */
   x: Float32Array
   y: Float32Array
   z: Float32Array
 }
-
-const DEG = Math.PI / 180
 
 const cache = new WeakMap<StarfieldFile, Stars>()
 
@@ -46,26 +44,34 @@ export function loadStars(file: StarfieldFile): Stars {
   const hit = cache.get(file)
   if (hit) return hit
   const n = file.count
-  const lon = new Float32Array(n)
-  const lat = new Float32Array(n)
   const mag = new Float32Array(n)
   const bvs = new Float32Array(n)
   const x = new Float32Array(n)
   const y = new Float32Array(n)
   const z = new Float32Array(n)
+  const bucket = new Uint8Array(n)
   const colour: string[] = []
   for (let i = 0; i < n; i++) {
     const [l, b, v, bv] = file.stars.slice(i * 4, i * 4 + 4)
-    lon[i] = ((l ?? 0) / 100) * DEG
-    lat[i] = ((b ?? 0) / 100) * DEG
     mag[i] = (v ?? 0) / 100
     bvs[i] = bv === null || bv === undefined ? 0.65 : bv / 100
     colour.push(bvToColour(bvs[i]))
-    ;[x[i], y[i], z[i]] = eclipticToEquatorial(lon[i], lat[i])
+    bucket[i] = bvBucket(bvs[i])
+    ;[x[i], y[i], z[i]] = eclipticToEquatorial(((l ?? 0) / 100) * DEG, ((b ?? 0) / 100) * DEG)
   }
-  const stars = { limit: file.limit, count: n, lon, lat, mag, bv: bvs, colour, x, y, z }
+  const stars = { limit: file.limit, count: n, mag, bv: bvs, colour, bvBucket: bucket, x, y, z }
   cache.set(file, stars)
   return stars
+}
+
+/** The B−V colours star sprites come in (see starSprites). */
+export const BV_BUCKETS = [-0.3, 0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.9]
+
+/** Index of the nearest of BV_BUCKETS. */
+export function bvBucket(bv: number) {
+  let j = 0
+  for (let k = 1; k < BV_BUCKETS.length; k++) if (Math.abs(BV_BUCKETS[k] - bv) < Math.abs(BV_BUCKETS[j] - bv)) j = k
+  return j
 }
 
 /**

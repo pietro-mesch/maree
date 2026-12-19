@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react"
+import { memo, useId, useMemo } from "react"
 import { buildTerrain, terrainFrame, type Terrain, type TerrainVertex } from "../../../engine"
 import { colors } from "../theme"
 
@@ -39,11 +39,9 @@ export function useTerrain(mesh: ShoreMeshFile): Terrain {
 
 /**
  * The shore at one water level, drawn in the photo's pixel coordinates (wrap it in a transform
- * to place it). `wetLevel` ≥ `level` darkens the sand the water has just left.
- *
- * Framed (the default): a picture with rounded corners and a flat sky. With `open`, no frame
- * and no sky (draw your own behind it): the sea fills `open`, a rectangle in photo pixels
- * that may reach far beyond the photo, and the land stays where it was traced.
+ * to place it). `wetLevel` ≥ `level` darkens the sand the water has just left. No sky: draw
+ * your own behind it. The sea fills `area`, a rectangle in photo px that may reach far beyond
+ * the photo; the land stays where it was traced.
  */
 export function ShoreScene({
   mesh,
@@ -53,7 +51,7 @@ export function ShoreScene({
   edgeWidth = 1,
   wireframe = false,
   palette = dayPalette,
-  open,
+  area,
 }: {
   mesh: ShoreMeshFile
   terrain: Terrain
@@ -64,40 +62,48 @@ export function ShoreScene({
   /** Draw the triangle edges (the editor does; the finished drawing doesn't). */
   wireframe?: boolean
   palette?: ShorePalette
-  open?: { x: [number, number]; y: [number, number] }
+  area: { x: [number, number]; y: [number, number] }
 }) {
   const id = useId()
-  const { width: W, height: H, horizon } = mesh
+  const { height: H, horizon } = mesh
   const frame = terrainFrame(terrain, level, wetLevel)
   const colors = palette
-  const sea = open ? { x: open.x[0], w: open.x[1] - open.x[0], h: open.y[1] - horizon } : { x: 0, w: W, h: H - horizon }
-  const thin = { vectorEffect: "non-scaling-stroke" as const, strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
+  const sea = { x: area.x[0], w: area.x[1] - area.x[0], h: area.y[1] - horizon }
 
   return (
     <g>
       <defs>
-        <clipPath id={id + "clip"}>
-          <rect width={W} height={H} rx={10} />
-        </clipPath>
         <linearGradient id={id + "sea"} x1={0} y1={horizon} x2={0} y2={horizon + Math.min(sea.h, H - horizon)} gradientUnits="userSpaceOnUse">
           <stop offset={0} stopColor={colors.seaFar} />
           <stop offset={1} stopColor={colors.sea} />
         </linearGradient>
       </defs>
-      <g clipPath={open ? undefined : `url(#${id}clip)`}>
-        {!open && <rect width={W} height={horizon} fill={colors.sky} />}
-        <rect x={sea.x} y={horizon} width={sea.w} height={sea.h} fill={`url(#${id}sea)`} />
-        {mesh.backdrop?.map((poly, i) => (
-          <polygon key={i} points={poly.join(" ")} fill={colors.wall} {...(wireframe && { stroke: colors.edge, strokeWidth: edgeWidth, strokeOpacity: 0.75, ...thin })} />
-        ))}
-        <path d={frame.wet} fill={colors.wetSand} />
-        <path d={frame.dry} fill={colors.sand} />
-        {/* walls get a hairline of their own colour, hiding the seam where they meet the sand */}
-        <path d={frame.walls} fill={colors.wall} stroke={colors.wall} strokeWidth={0.75} {...thin} />
-        {wireframe && <path d={frame.edges} fill="none" stroke={colors.edge} strokeWidth={edgeWidth} strokeOpacity={0.75} {...thin} />}
-        <path d={frame.shore} fill="none" stroke={colors.foam} strokeWidth={edgeWidth * 4} strokeOpacity={0.35} {...thin} />
-        <path d={frame.shore} fill="none" stroke={colors.foam} strokeWidth={edgeWidth * 1.6} {...thin} />
-      </g>
+      <rect x={sea.x} y={horizon} width={sea.w} height={sea.h} fill={`url(#${id}sea)`} />
+      {mesh.backdrop && (
+        <g fill={colors.wall} {...(wireframe && { stroke: colors.edge, strokeWidth: edgeWidth, strokeOpacity: 0.75, strokeLinejoin: "round" })}>
+          <Backdrop polygons={mesh.backdrop} nonScaling={wireframe} />
+        </g>
+      )}
+      <path d={frame.wet} fill={colors.wetSand} />
+      <path d={frame.dry} fill={colors.sand} />
+      {/* walls get a hairline of their own colour, hiding the seam where they meet the sand */}
+      <path d={frame.walls} fill={colors.wall} stroke={colors.wall} strokeWidth={0.75} {...thin} />
+      {wireframe && <path d={frame.edges} fill="none" stroke={colors.edge} strokeWidth={edgeWidth} strokeOpacity={0.75} {...thin} />}
+      <path d={frame.shore} fill="none" stroke={colors.foam} strokeWidth={edgeWidth * 4} strokeOpacity={0.35} {...thin} />
+      <path d={frame.shore} fill="none" stroke={colors.foam} strokeWidth={edgeWidth * 1.6} {...thin} />
     </g>
   )
 }
+
+const thin = { vectorEffect: "non-scaling-stroke" as const, strokeLinecap: "round" as const, strokeLinejoin: "round" as const }
+
+/** The far coast: it never changes, so it isn't re-rendered with the water (colours come from the parent). */
+const Backdrop = memo(function Backdrop({ polygons, nonScaling }: { polygons: [number, number][][]; nonScaling: boolean }) {
+  return (
+    <>
+      {polygons.map((poly, i) => (
+        <polygon key={i} points={poly.join(" ")} vectorEffect={nonScaling ? "non-scaling-stroke" : undefined} />
+      ))}
+    </>
+  )
+})

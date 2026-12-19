@@ -64,12 +64,27 @@ export function useSpring<T extends number[]>(target: T, { stiffness = 30, dampi
   return value
 }
 
+export interface SimClock {
+  /** Sim time, in sim units. */
+  t: number
+  setT: (t: number | ((t: number) => number)) => void
+  playing: boolean
+  setPlaying: (on: boolean) => void
+  toggle: () => void
+  /** Sim units per real second. */
+  rate: number
+  setRate: (rate: number) => void
+}
+
 /**
- * A simulation clock. Advances by `rate` sim-units per real second while `playing`.
- * Returns the current time and a setter (e.g. to reset or scrub).
+ * A simulation clock: advances by `rate` sim units per real second while playing and `active`
+ * (pass `useInView(ref)` to pause it off screen). Starts at `start`, playing if `playing`.
+ * Pair it with `PlayButton` and a rate control.
  */
-export function useSimTime({ rate = 1, playing = true, start = 0 } = {}) {
+export function useSimClock({ start = 0, rate = 1, playing = true, active = true } = {}): SimClock {
   const [t, setT] = useState(start)
-  useAnimationFrame((dt) => setT((x) => x + dt * rate), playing)
-  return [t, setT] as const
+  const [on, setOn] = useState(playing)
+  const [r, setR] = useState(rate)
+  useAnimationFrame((dt) => setT((x) => x + dt * r), on && active)
+  return { t, setT, playing: on, setPlaying: setOn, toggle: () => setOn((p) => !p), rate: r, setRate: setR }
 }

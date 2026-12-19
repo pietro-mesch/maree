@@ -1,4 +1,5 @@
-import { hexToRgb, mixRgb, ramp, rampNumber, type RGB } from "../colour"
+import { hexToRgb, mixRgb, ramp, rampNumber, rgbCss, type RGB } from "../colour"
+import { RAD } from "../math"
 import type { ENU } from "./horizon"
 
 /**
@@ -35,7 +36,7 @@ export interface SkyState {
 
 /** Everything that depends only on the Sun: compute once per frame. */
 export function skyState(sun: ENU): SkyState {
-  const h = (Math.asin(sun[2]) * 180) / Math.PI
+  const h = Math.asin(sun[2]) * RAD
   return {
     sun,
     zenith: ramp(ZENITH, h),
@@ -51,7 +52,7 @@ export function skyState(sun: ENU): SkyState {
 export function skyColour(v: ENU, st: SkyState): RGB {
   const s = st.sun
   const alt = Math.max(0, Math.asin(Math.min(1, v[2])))
-  const altDeg = (alt * 180) / Math.PI
+  const altDeg = alt * RAD
   const z = Math.pow(altDeg / 90, 0.55)
   const hv = Math.hypot(v[0], v[1]) || 1
   const hs = Math.hypot(s[0], s[1]) || 1
@@ -79,3 +80,38 @@ export const goldenHour = (sunAltDeg: number) => bump(sunAltDeg, -4, 1.5, 9)
 /** Faintest star magnitude visible for a Sun altitude in degrees: the brightest stars come out first. */
 export const starLimit = (sunAltDeg: number) =>
   rampNumber([[-18, 6], [-12, 4.6], [-8, 3.3], [-5, 2], [-2, 0.2], [0, -1.5]], sunAltDeg)
+
+const rgbCache = new Map<string, RGB>()
+const rgbOf = (hex: string) => {
+  let c = rgbCache.get(hex)
+  if (!c) rgbCache.set(hex, (c = hexToRgb(hex)))
+  return c
+}
+
+export interface DayNightOptions<K extends string> {
+  /** Warm these towards `colour` at sunrise and sunset (`goldenHour`), by up to `amount`. */
+  warm?: { colour: string; amount: number; keys: readonly NoInfer<K>[] }
+  /** Mix `colour` into these by `amount`: e.g. the sky's colour into a far sea. */
+  tint?: { colour: RGB; amount: number; keys: readonly NoInfer<K>[] }
+}
+
+/**
+ * A palette for the time of day: each colour goes from its night version to its day one with
+ * `daylight` (colours with no night version stay as they are by day), then the options warm or
+ * tint some of them. Colours are CSS hex in, CSS rgb() out.
+ */
+export function dayNightPalette<K extends string>(
+  day: Record<K, string>, night: Partial<Record<K, string>>, sunAltDeg: number, o: DayNightOptions<K> = {},
+): Record<K, string> {
+  const L = daylight(sunAltDeg)
+  const warm = o.warm ? goldenHour(sunAltDeg) * o.warm.amount : 0
+  const out = {} as Record<K, string>
+  for (const k of Object.keys(day) as K[]) {
+    const n = night[k]
+    let c = n ? mixRgb(rgbOf(n), rgbOf(day[k]), L) : rgbOf(day[k])
+    if (warm > 0 && o.warm!.keys.includes(k)) c = mixRgb(c, rgbOf(o.warm!.colour), warm)
+    if (o.tint && o.tint.keys.includes(k)) c = mixRgb(c, o.tint.colour, o.tint.amount)
+    out[k] = n || c !== rgbOf(day[k]) ? rgbCss(c) : day[k]
+  }
+  return out
+}
