@@ -1,7 +1,7 @@
 import { clamp } from "../anim"
 import { DEG, type Vec3 } from "../math"
 import { type RGB, ramp, rgbCss } from "../colour"
-import { type ENU, type HorizonProjection, fromAltAz, toENU } from "./horizon"
+import { type ENU, type HorizonProjection, fromAltAz } from "./horizon"
 import type { SkyAt, SkyBody } from "./skyAt"
 
 /**
@@ -35,7 +35,7 @@ export interface PlacedBody {
 
 export interface PlacedBodies {
   sun: PlacedBody
-  /** Also the phase (cos of the Sun–Moon angle) and the screen angle its lit limb faces. */
+  /** Also the phase (cos of the Sun–Moon angle, true) and the screen angle its lit limb faces (towards the drawn Sun). */
   moon: PlacedBody & { cosElongation: number; limbAngle: number }
   /** The Sun's direction as drawn: give it to the sky, so its glow goes where the disc is. */
   skySun: ENU
@@ -46,10 +46,13 @@ export function placeBodies(sky: SkyAt, projection: HorizonProjection, rising?: 
   const cosLat = Math.cos(sky.site.lat * DEG)
   const sun = place(sky.sun, projection, cosLat, rising)
   const moon = place(sky.moon, projection, cosLat, rising)
+  // Directions as drawn: a moved body is somewhere else in the sky of the picture.
+  const skySun = sun.dx !== 0 ? projection.fromScreen(sun.x, sun.y) : sky.sun.enu
+  const skyMoon = moon.dx !== 0 ? projection.fromScreen(moon.x, moon.y) : sky.moon.enu
   return {
     sun,
-    moon: { ...moon, cosElongation: sky.moon.cosElongation, limbAngle: limbAngle(sky, projection) },
-    skySun: sun.dx !== 0 ? projection.fromScreen(sun.x, sun.y) : sky.sun.enu,
+    moon: { ...moon, cosElongation: sky.moon.cosElongation, limbAngle: limbAngle(skyMoon, skySun, projection) },
+    skySun,
   }
 }
 
@@ -72,17 +75,17 @@ function place(b: SkyBody, projection: HorizonProjection, cosLat: number, rising
 }
 
 /**
- * The screen angle from the Moon towards the Sun along the sky: step a little from the Moon
- * towards the Sun and see which way that goes on screen. A sideways move leaves it unchanged.
+ * The screen angle from the Moon towards the Sun along the sky (the great circle between them),
+ * both as drawn: step a little from the Moon towards the Sun and see which way that goes on
+ * screen. Like the real Moon's, the lit side points above the straight line to the Sun when they
+ * are far apart (the "Moon tilt illusion"): the great circle arches up towards the zenith.
  */
-function limbAngle(sky: SkyAt, projection: HorizonProjection) {
-  const m = sky.moon.eq
-  const s = sky.sun.eq
-  const c = sky.moon.cosElongation
-  const t: Vec3 = [s[0] - c * m[0], s[1] - c * m[1], s[2] - c * m[2]]
+function limbAngle(m: ENU, s: ENU, projection: HorizonProjection) {
+  const c = m[0] * s[0] + m[1] * s[1] + m[2] * s[2]
+  const t: Vec3 = [s[0] - c * m[0], s[1] - c * m[1], s[2] - c * m[2]] // towards the Sun, along the sky
   const e = 0.01 / (Math.hypot(t[0], t[1], t[2]) || 1)
-  const a = projection.toScreen(sky.moon.enu)
-  const b = projection.toScreen(toENU(m[0] + e * t[0], m[1] + e * t[1], m[2] + e * t[2], sky.frame))
+  const a = projection.toScreen(m)
+  const b = projection.toScreen([m[0] + e * t[0], m[1] + e * t[1], m[2] + e * t[2]])
   return Math.atan2(b[1] - a[1], b[0] - a[0])
 }
 
