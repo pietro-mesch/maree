@@ -47,6 +47,9 @@ const POLE_TOP = 0.1 // Polaris this far below the top (of the stage height)
 // path moved left to match.
 const DISC_SIZE = 0.025 // radius, in radians of sky (the real discs are 0.0045)
 const RISING = { max: 0.95, ease: 0.25 }
+// The Moon's lit side: 0 faces the Sun the real way (along the great circle, which points above
+// the Sun when they are far apart), 1 straight at the Sun disc. Mostly the latter: it reads better.
+const MOON_TILT_COMPENSATION = 0.8
 
 const dateFmt = new Intl.DateTimeFormat("it-IT", {
   weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
@@ -79,7 +82,7 @@ export function ShoreTide() {
   )
   const { S, ox, oy } = layout
   const sky = skyAt(clock.skyDate(t), SITE) // no jump when the record loops
-  const bodies = placeBodies(sky, layout.projection, layout.rising)
+  const bodies = placeBodies(sky, layout.projection, { rising: layout.rising, moonTiltCompensation: MOON_TILT_COMPENSATION })
   const palette = shorePalette(sky.sun.alt, bodies.skySun)
 
   return (

@@ -35,25 +35,56 @@ export interface PlacedBody {
 
 export interface PlacedBodies {
   sun: PlacedBody
-  /** Also the phase (cos of the Sun–Moon angle, true) and the screen angle its lit limb faces (towards the drawn Sun). */
+  /** Also the phase (cos of the Sun–Moon angle, true) and the screen angle its lit limb faces (see `moonTiltCompensation`). */
   moon: PlacedBody & { cosElongation: number; limbAngle: number }
   /** The Sun's direction as drawn: give it to the sky, so its glow goes where the disc is. */
   skySun: ENU
 }
 
-/** Where the Sun and the Moon are drawn on `projection`, with the `rising` licence if given. */
-export function placeBodies(sky: SkyAt, projection: HorizonProjection, rising?: Rising): PlacedBodies {
+export interface PlaceOptions {
+  /** The rising licence (see `Rising`). */
+  rising?: Rising
+  /**
+   * Which way the Moon's lit side faces, 0–1. 0: the real way, along the great circle to the
+   * Sun, which points above the Sun when they are far apart (the "Moon tilt illusion": true,
+   * but it looks wrong in a picture with both discs). 1: straight at the drawn Sun, along the
+   * line on the map, the short way round in azimuth. In between: part way. Needs a projection
+   * with `pxPerRad`; otherwise the real way.
+   */
+  moonTiltCompensation?: number
+}
+
+/** Where the Sun and the Moon are drawn on `projection`. */
+export function placeBodies(sky: SkyAt, projection: HorizonProjection, o: PlaceOptions = {}): PlacedBodies {
   const cosLat = Math.cos(sky.site.lat * DEG)
-  const sun = place(sky.sun, projection, cosLat, rising)
-  const moon = place(sky.moon, projection, cosLat, rising)
+  const sun = place(sky.sun, projection, cosLat, o.rising)
+  const moon = place(sky.moon, projection, cosLat, o.rising)
   // Directions as drawn: a moved body is somewhere else in the sky of the picture.
   const skySun = sun.dx !== 0 ? projection.fromScreen(sun.x, sun.y) : sky.sun.enu
   const skyMoon = moon.dx !== 0 ? projection.fromScreen(moon.x, moon.y) : sky.moon.enu
+  let limb = limbAngle(skyMoon, skySun, projection)
+  const k = o.moonTiltCompensation ?? 0
+  if (k > 0 && projection.pxPerRad) {
+    // The straight line on the map to the drawn Sun, going the short way round in azimuth, so
+    // it never aims at a Sun drawn across the projection's seam.
+    const dAz = wrap(Math.atan2(skySun[0], skySun[1]) - Math.atan2(skyMoon[0], skyMoon[1]))
+    const straight = Math.atan2(sun.y - moon.y, dAz * projection.pxPerRad)
+    // With the two nearly opposite in azimuth, "the short way round" flips sides: hand back to
+    // the real direction (up through the zenith) between 150° and 175° apart.
+    const opposite = smoothstep(150 * DEG, 175 * DEG, Math.abs(dAz))
+    limb += k * (1 - opposite) * wrap(straight - limb)
+  }
   return {
     sun,
-    moon: { ...moon, cosElongation: sky.moon.cosElongation, limbAngle: limbAngle(skyMoon, skySun, projection) },
+    moon: { ...moon, cosElongation: sky.moon.cosElongation, limbAngle: limb },
     skySun,
   }
+}
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a), 0, 1)
+  return t * t * (3 - 2 * t)
 }
 
 /**

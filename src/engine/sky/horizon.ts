@@ -85,6 +85,8 @@ export interface HorizonProjection {
   horizon: number
   /** Changes exactly when the mapping does: for caches of anything computed from it. */
   key: string
+  /** Screen px per radian of azimuth, where x is proportional to azimuth (as in `horizonMercator`). */
+  pxPerRad?: number
   toScreen(d: ENU): [number, number]
   /** `toScreen` for a direction given as components, writing into `out` (returned): no allocation. */
   toScreenInto(e: number, n: number, u: number, out: [number, number]): [number, number]
@@ -116,6 +118,7 @@ export function horizonMercator(o: { azimuth: number; pxPerRad: number; x0: numb
   return {
     horizon: o.horizon,
     key: `mercator ${o.azimuth} ${o.pxPerRad} ${o.x0} ${o.horizon} ${ky} ${c}`,
+    pxPerRad: o.pxPerRad,
     toScreen: (d) => toScreenInto(d[0], d[1], d[2], [0, 0]),
     toScreenInto,
     fromScreen: (x, y) => fromAltAz(2 * Math.atan(Math.exp((o.horizon - y) / ky)) - Math.PI / 2, o.azimuth + (x - o.x0) / o.pxPerRad),

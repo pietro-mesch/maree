@@ -24,7 +24,7 @@ export { hexToRgb, mixRgb, mixHex, rgbCss, ramp, rampNumber, type RGB } from "./
 export { gmst, eclipticToEquatorial, localFrame, toENU, toENUInto, sunLocal, altAz, fromAltAz, horizonMercator, mercatorY, OBLIQUITY, type Site, type ENU, type LocalFrame, type HorizonProjection } from "./sky/horizon"
 export { skyState, skyColour, daylight, goldenHour, starLimit, dayNightPalette, type SkyState, type DayNightOptions } from "./sky/skyColour"
 export { skyAt, type SkyAt, type SkyBody } from "./sky/skyAt"
-export { placeBodies, drawSunDisc, drawMoonDisc, type Rising, type PlacedBody, type PlacedBodies } from "./sky/bodies"
+export { placeBodies, drawSunDisc, drawMoonDisc, type Rising, type PlaceOptions, type PlacedBody, type PlacedBodies } from "./sky/bodies"
 export { bearing, calibrate, layoutUnderSky, type Landmark, type PhotoCamera, type SkyLayout, type SkyLayoutOptions } from "./photoCamera"
 export { drawStar } from "./sky/starSprites"
 export { HorizonSky } from "./sky/HorizonSky"
