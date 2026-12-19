@@ -1,6 +1,7 @@
 import { PointerEvent, useEffect, useMemo, useRef, useState } from "react"
 import { buildTerrain, dayNightPalette, type TerrainVertex } from "../../../engine"
 import { useSaveGuard } from "../../../engine/editor/useSaveGuard"
+import { useSessionState } from "../../../engine/editor/useSessionState"
 import { useUndoable } from "../../../engine/editor/useUndoable"
 import { useViewBox } from "../../../engine/editor/useViewBox"
 import { shoreNight } from "../theme"
@@ -101,20 +102,23 @@ function Editor({ name, file }: { name: string; file: MeshFile }) {
   const edit = useUndoable<Doc>(docOf(file))
   const { layers, vertices: verts } = edit.value
   const guard = useSaveGuard<Doc>(`/__shore/save/${name}`, docOf(file))
+  // The controls and the view are kept across page reloads (a save may reload the page).
+  const key = (k: string) => `shore-editor/${name}/${k}`
   /** What the mouse edits: -1 the terrain, else a layer's index. */
-  const [target, setTarget] = useState(-1)
+  const [target, setTarget] = useSessionState(key("edit"), -1, (v) => Number.isInteger(v) && (v as number) >= -1)
   const [sel, setSel] = useState<number | null>(null) // a terrain point
   const [lsel, setLsel] = useState<{ p: number; k: number } | null>(null) // a layer point: outline p, point k
-  const [hidden, setHidden] = useState<Set<string>>(new Set()) // layer names, hidden in the editor only
-  const [level, setLevel] = useState(4.5)
-  const [sunAlt, setSunAlt] = useState(40)
-  const [mode, setMode] = useState<"heights" | "render">("heights")
-  const [photo, setPhoto] = useState(0.6)
-  const [labels, setLabels] = useState(true)
+  const [hiddenNames, setHiddenNames] = useSessionState<string[]>(key("hidden"), [], (v) => Array.isArray(v) && v.every((n) => typeof n === "string"))
+  const hidden = useMemo(() => new Set(hiddenNames), [hiddenNames]) // layer names, hidden in the editor only
+  const [level, setLevel] = useSessionState(key("water"), 4.5)
+  const [sunAlt, setSunAlt] = useSessionState(key("sun"), 40)
+  const [mode, setMode] = useSessionState<"heights" | "render">(key("mode"), "heights", (v) => v === "heights" || v === "render")
+  const [photo, setPhoto] = useSessionState(key("photo"), 0.6)
+  const [labels, setLabels] = useSessionState(key("labels"), true)
   const [status, setStatus] = useState("")
   const svgRef = useRef<SVGSVGElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
-  const vb = useViewBox(svgRef, boxRef, extent)
+  const vb = useViewBox(svgRef, boxRef, extent, key("view"))
   const drag = useRef<{ t: number } | { p: number; k: number } | null>(null)
   const dragMoved = useRef(false)
   const freshField = useRef(true) // the next change of a colour or name field starts an undo step
@@ -382,12 +386,10 @@ function Editor({ name, file }: { name: string; file: MeshFile }) {
             </label>
             <label title="Show this layer here (in the editor only: the page always draws it)">
               <input type="checkbox" checked={!hidden.has(layer.name)}
-                onChange={(e) => setHidden((h) => {
-                  const n = new Set(h)
-                  if (e.target.checked) n.delete(layer.name)
-                  else n.add(layer.name)
-                  return n
-                })} /> show
+                onChange={(e) => {
+                  const show = e.target.checked
+                  setHiddenNames((h) => (show ? h.filter((n) => n !== layer.name) : [...h, layer.name]))
+                }} /> show
             </label>
             <span>
               order{" "}

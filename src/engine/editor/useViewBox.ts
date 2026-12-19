@@ -12,12 +12,19 @@ type Range = [number, number]
  * from onPointerDownCapture, and `onMove` / `onUp` from the pointer handlers (`onMove` returns
  * true when it panned). `u` is drawing units per screen px, to keep dots and labels a fixed
  * size on screen. Mouse only (no touch gestures).
+ *
+ * With `storageKey`, the view is kept in the tab's sessionStorage and restored instead of
+ * fitting, so it survives the page reloading (the dev server may reload it on a save).
  */
-export function useViewBox(svg: RefObject<SVGSVGElement>, box: RefObject<HTMLElement>, extent: { x: Range; y: Range }) {
+export function useViewBox(svg: RefObject<SVGSVGElement>, box: RefObject<HTMLElement>, extent: { x: Range; y: Range }, storageKey?: string) {
   const { width: elW, height: elH } = useElementSize(box)
   const extW = extent.x[1] - extent.x[0]
   const extH = extent.y[1] - extent.y[0]
-  const [view, setView] = useState({ x: extent.x[0], y: extent.y[0], w: extW })
+  const [restored] = useState(() => storedView(storageKey))
+  const [view, setView] = useState(restored ?? { x: extent.x[0], y: extent.y[0], w: extW })
+  useEffect(() => {
+    if (storageKey) sessionStorage.setItem(storageKey, JSON.stringify(view))
+  }, [storageKey, view])
   const [panning, setPanning] = useState(false)
   const pan = useRef<{ cx: number; cy: number; x: number; y: number } | null>(null)
   const space = useRef(false)
@@ -28,7 +35,7 @@ export function useViewBox(svg: RefObject<SVGSVGElement>, box: RefObject<HTMLEle
     const h = (w * elH) / elW
     setView({ x: extent.x[0] - (w - extW) / 2, y: extent.y[0] - (h - extH) / 2, w })
   }, [elW, elH, extW, extH, extent.x, extent.y])
-  const fitted = useRef(false)
+  const fitted = useRef(restored != null)
   useEffect(() => {
     if (!fitted.current && elW > 0) {
       fitted.current = true
@@ -109,5 +116,15 @@ export function useViewBox(svg: RefObject<SVGSVGElement>, box: RefObject<HTMLEle
     onDownCapture,
     onMove,
     onUp,
+  }
+}
+
+function storedView(key: string | undefined): { x: number; y: number; w: number } | null {
+  if (!key) return null
+  try {
+    const v = JSON.parse(sessionStorage.getItem(key) ?? "null")
+    return v && [v.x, v.y, v.w].every(Number.isFinite) && v.w > 0 ? { x: v.x, y: v.y, w: v.w } : null
+  } catch {
+    return null
   }
 }
