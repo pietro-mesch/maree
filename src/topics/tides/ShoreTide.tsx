@@ -40,6 +40,9 @@ const LOOK = CAMERA.azimuth0 + 340 / CAMERA.pxPerRad
 // may go off the bottom. Its left part always holds Polaris (it is due north, left of centre).
 const HORIZON = 0.65 // of the stage height, from the top
 const POLE_TOP = 0.1 // Polaris this far below the top (of the stage height)
+// Where the drawing ends: the traced land runs on past the photo's right edge. A stage wider
+// than that (a phone on its side) zooms in, the horizon coming down, rather than run out of land.
+const DRAWING_RIGHT = Math.max(...shore.vertices.map((v) => v[0]), ...(shore.layers ?? []).flatMap((l) => l.polygons.flat().map((p) => p[0])))
 
 // Sun and Moon: plain discs (not to scale) drawn while above the horizon. They rise at their
 // true point if it is on screen, which on a wide one is all year; otherwise no further right
@@ -76,7 +79,7 @@ export function ShoreTide() {
   const layout = useMemo(
     () => layoutUnderSky({
       width: W, height: H, left: insets.left, camera: CAMERA, photoHorizon: shore.horizon,
-      horizon: HORIZON, poleTop: POLE_TOP, rising: RISING,
+      horizon: HORIZON, poleTop: POLE_TOP, photoRight: DRAWING_RIGHT, rising: RISING,
     }),
     [W, H, insets.left],
   )

@@ -52,6 +52,15 @@ export interface SkyLayoutOptions {
   horizon: number
   /** The celestial pole this far below the top, as a fraction of the height: sets the scale. */
   poleTop: number
+  /**
+   * Photo x where the drawing ends (the traced land may run past the photo's own edge). On a
+   * stage too wide for it at the scale `poleTop` gives, the layout zooms in until it reaches
+   * the right edge: the pole stays put and the horizon comes down, so the foreground goes off
+   * the bottom. Omit to keep the scale whatever the width.
+   */
+  photoRight?: number
+  /** The lowest the horizon may come down when zooming, as a fraction from the top; default 0.9. */
+  maxHorizon?: number
   /** Rising discs no further right than `max` of the width, eased over `ease` radians of sky (see `Rising`). */
   rising?: { max: number; ease: number }
 }
@@ -72,14 +81,21 @@ export interface SkyLayout {
 /**
  * Hang a photo from the horizon at a fixed height of the stage, with one scale for land and
  * sky, chosen so the celestial pole (altitude = latitude) lands `poleTop` below the top. The
- * photo starts at `left`; the sky goes on past its edges. The projection's seam (where
+ * photo starts at `left`; the sky goes on past its edges. On a stage too wide for the drawing
+ * (see `photoRight`) it zooms in instead, lowering the horizon. The projection's seam (where
  * directions wrap round) is kept opposite the middle of the stage.
  */
 export function layoutUnderSky(o: SkyLayoutOptions): SkyLayout {
-  const horizon = o.horizon * o.height
-  const pxPerRad = Math.max(1, (horizon - o.poleTop * o.height) / mercatorY(Math.abs(o.camera.site.lat) * DEG))
-  const S = pxPerRad / o.camera.pxPerRad
+  const poleY = mercatorY(Math.abs(o.camera.site.lat) * DEG)
   const ox = o.left ?? 0
+  let horizon = o.horizon * o.height
+  let pxPerRad = Math.max(1, (horizon - o.poleTop * o.height) / poleY)
+  const zoom = o.photoRight ? (o.width - ox) / ((o.photoRight * pxPerRad) / o.camera.pxPerRad) : 0
+  if (zoom > 1) {
+    pxPerRad *= zoom
+    horizon = Math.min(o.poleTop * o.height + pxPerRad * poleY, (o.maxHorizon ?? 0.9) * o.height)
+  }
+  const S = pxPerRad / o.camera.pxPerRad
   const oy = horizon - o.photoHorizon * S
   const projection = horizonMercator({ azimuth: o.camera.azimuth0, pxPerRad, x0: ox, horizon, centreX: o.width / 2 })
   const rising = o.rising && { maxX: o.rising.max * o.width, ease: o.rising.ease * pxPerRad }
