@@ -3,10 +3,26 @@
   "width": 680,
   "height": 382,
   "horizon": 142,
-  "backdrop": [
-    [[425,143],[428,139],[470,138.5],[530,138.5],[590,138],[650,138],[680,138],[680,143]]
+  "note": "Fort National, Saint-Malo. Points traced over the reference photo in its pixels (x right, y down). vertices: the tide terrain, z = ground height in metres above chart datum, guessed by eye; flag s = sky (not ground). layers: flat shapes the water never reaches, each with a day and a night colour, drawn in order, behind the terrain if marked so. Edit with the dev page #/shore-editor.",
+  "layers": [
+    {
+      "name": "far coast",
+      "day": "#9d9a93",
+      "night": "#474c62",
+      "behind": true,
+      "polygons": [
+        [[425,143],[428,139],[470,138.5],[530,138.5],[590,138],[650,138],[680,138],[680,143]]
+      ]
+    },
+    {
+      "name": "fort",
+      "day": "#9d9a93",
+      "night": "#474c62",
+      "polygons": [
+        [[352,159],[376,158],[376,147],[353,146],[352,137],[330,137],[305,137],[305,131],[296,127],[287,130],[286,137],[268,142],[248,149],[248,158],[268,159],[286,159],[305,159],[330,159]]
+      ]
+    }
   ],
-  "note": "Fort National, Saint-Malo. Points traced over the reference photo in its pixels (x right, y down); z = ground height in metres above chart datum, guessed by eye. Flags: w = wall, s = sky. backdrop: polygons always above water (the far coast), drawn over the sea. Edit with the dev page #/shore-editor.",
   "vertices": [
     [0,118,0,"s"],
     [120,118,0,"s"],
@@ -33,25 +49,15 @@
     [187,155,-3],
     [400,150,-3],
     [441,162,-2],
-    [248,149,20,"w"],
-    [268,148,20,"w"],
-    [268,142,22,"w"],
-    [286,137,22,"w"],
-    [287,130,25,"w"],
-    [296,127,26,"w"],
-    [305,131,25,"w"],
-    [305,137,22,"w"],
-    [330,137,22,"w"],
-    [352,137,22,"w"],
-    [353,146,20,"w"],
-    [376,147,20,"w"],
-    [248,158,15,"w"],
-    [268,159,15,"w"],
-    [286,159,15,"w"],
-    [305,159,15,"w"],
-    [330,159,15,"w"],
-    [352,159,15,"w"],
-    [376,158,15,"w"],
+    [248,149,20],
+    [376,147,20],
+    [248,158,15],
+    [268,159,15],
+    [286,159,15],
+    [305,159,15],
+    [330,159,15],
+    [352,159,15],
+    [376,158,15],
     [160,163,4],
     [187,158,6],
     [216,169,6.5],

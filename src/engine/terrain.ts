@@ -17,15 +17,13 @@ import Delaunator from "delaunator"
 /** A point on screen (x, y, y pointing down as in a picture) and the height z of the ground there. */
 export type Pt3 = [number, number, number]
 
-/** A traced point: x, y, height, and an optional flag: "w" wall (another material), "s" sky (not ground). */
-export type TerrainVertex = [number, number, number] | [number, number, number, "w" | "s"]
+/** A traced point: x, y, height, and an optional flag "s": sky, not ground. */
+export type TerrainVertex = [number, number, number] | [number, number, number, "s"]
 
 export interface TerrainTriangle {
   a: number
   b: number
   c: number
-  /** All three corners are walls: draw in the wall colour. */
-  wall: boolean
 }
 
 export interface Terrain {
@@ -53,7 +51,7 @@ export function buildTerrain(vertices: readonly TerrainVertex[]): Terrain {
     const corners = [triangles[i], triangles[i + 1], triangles[i + 2]]
     if (corners.some((k) => flag[k] === "s")) continue
     const [a, b, c] = corners
-    tris.push({ a, b, c, wall: corners.every((k) => flag[k] === "w") })
+    tris.push({ a, b, c })
     for (const [p, q] of [[a, b], [b, c], [c, a]]) {
       const key = Math.min(p, q) * n + Math.max(p, q)
       if (!edgeKeys.has(key)) {
@@ -126,8 +124,6 @@ export interface TerrainFrame {
   wet: string
   /** Ground above `wetLevel`. */
   dry: string
-  /** Wall triangles above the water. */
-  walls: string
   /** Triangle edges above the water. */
   edges: string
   /** The waterline. */
@@ -141,17 +137,13 @@ export interface TerrainFrame {
 export function terrainFrame({ pts, tris, edges }: Terrain, level: number, wetLevel = level): TerrainFrame {
   const wet: Pt3[][] = []
   const dry: Pt3[][] = []
-  const walls: Pt3[][] = []
   const shore: [Pt3, Pt3][] = []
   for (const t of tris) {
     const tri = [pts[t.a], pts[t.b], pts[t.c]]
     if (tri.every((p) => p[2] < level)) continue
     const above = clipAbove(tri, level)
-    if (t.wall) walls.push(above)
-    else {
-      wet.push(above) // the dry part is drawn over it
-      if (wetLevel > level) dry.push(clipAbove(above, wetLevel))
-    }
+    wet.push(above) // the dry part is drawn over it
+    if (wetLevel > level) dry.push(clipAbove(above, wetLevel))
     const s = contourSegment(tri[0], tri[1], tri[2], level)
     if (s) shore.push(s)
   }
@@ -165,7 +157,6 @@ export function terrainFrame({ pts, tris, edges }: Terrain, level: number, wetLe
   return {
     wet: polygonsPath(wet),
     dry: polygonsPath(dry),
-    walls: polygonsPath(walls),
     edges: segmentsPath(edgeSegs),
     shore: segmentsPath(shore),
   }

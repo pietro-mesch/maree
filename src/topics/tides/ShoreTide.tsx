@@ -7,7 +7,7 @@ import {
 import record from "../../data/tides-saint-malo.json"
 import starfield from "../../data/starfield.json"
 import mesh from "./shore/saint-malo.json"
-import { ShoreMeshFile, ShorePalette, ShoreScene, dayPalette, useTerrain } from "./shore/ShoreScene"
+import { SUNSET_LIGHT, ShoreMeshFile, ShorePalette, ShoreScene, dayPalette, layerColours, useTerrain } from "./shore/ShoreScene"
 import { makeTideClock, TideRecordFile } from "./tideRecord"
 import { colors, shoreNight } from "./theme"
 
@@ -84,6 +84,7 @@ export function ShoreTide() {
   const sky = skyAt(clock.skyDate(t), SITE) // no jump when the record loops
   const bodies = placeBodies(sky, layout.projection, { rising: layout.rising, moonTiltCompensation: MOON_TILT_COMPENSATION })
   const palette = shorePalette(sky.sun.alt, bodies.skySun)
+  const layers = layerColours(shore.layers ?? [], sky.sun.alt)
 
   return (
     <div ref={ref} className="diagram shore">
@@ -92,7 +93,7 @@ export function ShoreTide() {
       <svg className="shore__land" width="100%" height="100%">
         {W > 0 && (
           <g transform={`translate(${ox} ${oy}) scale(${S})`}>
-            <ShoreScene mesh={shore} terrain={terrain} level={level} wetLevel={wetLevel} palette={palette}
+            <ShoreScene mesh={shore} terrain={terrain} level={level} wetLevel={wetLevel} palette={palette} layerColours={layers}
               area={{ x: [-ox / S, (W - ox) / S], y: [0, Math.max(shore.height, (H - oy) / S)] }} />
           </g>
         )}
@@ -115,13 +116,13 @@ export function ShoreTide() {
 }
 
 /**
- * Land and water colours for the time of day (`sunAlt` in degrees): day colours fading to
+ * Terrain and water colours for the time of day (`sunAlt` in degrees): day colours fading to
  * bluer, darker night ones, warmed at sunrise and sunset; the far sea also takes on the colour
  * of the sky above it (lit by the Sun as drawn, `skySun`).
  */
 function shorePalette(sunAlt: number, skySun: ENU): ShorePalette {
   return dayNightPalette(dayPalette, shoreNight, sunAlt, {
-    warm: { colour: colors.sunset, amount: 0.22, keys: ["sand", "wetSand", "wall"] },
+    warm: { ...SUNSET_LIGHT, keys: ["sand", "wetSand"] },
     tint: { colour: skyColour(fromAltAz(3 * DEG, LOOK), skyState(skySun)), amount: 0.4, keys: ["seaFar"] },
   })
 }

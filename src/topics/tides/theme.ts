@@ -41,7 +41,6 @@ export const theme = defineTheme({
     seaFar: "#3f86bf",
     sand: "#dcc79c",
     wetSand: "#ab9471",
-    wall: "#9d9a93",
     edge: "#7a5634",
     foam: "#eef6ff",
     sunset: "#eba070", // warm light on the land at sunrise and sunset
@@ -56,6 +55,5 @@ export const shoreNight = {
   seaFar: "#122447",
   sand: "#4c5372",
   wetSand: "#393f5a",
-  wall: "#474c62",
   foam: "#a3b7d8",
 }

@@ -22,15 +22,24 @@ export function formatMesh(mesh) {
   return `${head},\n  "vertices": [\n${rows.join(",\n")}\n  ]\n}\n`
 }
 
+const colour = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)
+const point = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
+
 function validMesh(m) {
   return (
     m && typeof m === "object" && Array.isArray(m.vertices) &&
-    m.vertices.every((v) => Array.isArray(v) && v.length >= 3 && v.length <= 4 && v.slice(0, 3).every(Number.isFinite) && (v.length === 3 || v[3] === "w" || v[3] === "s"))
+    m.vertices.every((v) => Array.isArray(v) && v.length >= 3 && v.length <= 4 && v.slice(0, 3).every(Number.isFinite) && (v.length === 3 || v[3] === "s")) &&
+    (m.layers === undefined || (Array.isArray(m.layers) && m.layers.every((l) =>
+      l && typeof l.name === "string" && colour(l.day) && colour(l.night) && (l.behind === undefined || typeof l.behind === "boolean") &&
+      Array.isArray(l.polygons) && l.polygons.every((p) => Array.isArray(p) && p.every(point)))))
   )
 }
 
-/** The version tag the editor sends as If-Match: SHA-1 of the vertex list's JSON (see useSaveGuard). */
-const versionOf = (vertices) => createHash("sha1").update(JSON.stringify(vertices)).digest("hex")
+/**
+ * The version tag the editor sends as If-Match: SHA-1 of the JSON of what it edits, the layers
+ * and the vertices, in that order (see useSaveGuard and the editor's `Doc`).
+ */
+const versionOf = (m) => createHash("sha1").update(JSON.stringify({ layers: m.layers ?? [], vertices: m.vertices })).digest("hex")
 
 /** Vite plugin, dev server only. */
 export function shoreEditor() {
@@ -50,7 +59,7 @@ export function shoreEditor() {
         createReadStream(file).pipe(res)
       })
       // POST /__shore/save/<name> with { mesh }: write src/topics/tides/shore/<name>.json.
-      // If-Match carries the version of the vertex list the editor loaded; if the file no longer
+      // If-Match carries the version of the layers and vertices the editor loaded; if the file no longer
       // has it, someone saved since (another tab or window) and the save is refused with 412,
       // not silently overwritten. A new file needs no If-Match.
       server.middlewares.use("/__shore/save/", (req, res) => {
@@ -68,7 +77,7 @@ export function shoreEditor() {
             const path = join(MESH_DIR, name + ".json")
             if (existsSync(path)) {
               const expected = (req.headers["if-match"] ?? "").replace(/^W\/|"/g, "")
-              if (expected !== versionOf(JSON.parse(readFileSync(path, "utf8")).vertices)) {
+              if (expected !== versionOf(JSON.parse(readFileSync(path, "utf8")))) {
                 res.statusCode = 412
                 return res.end("the file changed on disk since this tab loaded it")
               }
