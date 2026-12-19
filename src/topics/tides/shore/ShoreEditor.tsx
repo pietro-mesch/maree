@@ -97,6 +97,7 @@ export default function ShoreEditor() {
   }
 
   const onBackgroundDown = (e: PointerEvent<SVGSVGElement>) => {
+    e.preventDefault()
     if (e.target !== e.currentTarget && !(e.target as Element).classList.contains("bg")) return
     const [x, y] = toImage(e)
     const z = sel != null ? verts[sel][2] : 5
@@ -105,6 +106,7 @@ export default function ShoreEditor() {
   }
   const onPointDown = (e: PointerEvent, i: number) => {
     e.stopPropagation()
+    e.preventDefault() // no native image drag or text selection
     setSel(i)
     drag.current = { i, moved: false }
     svgRef.current!.setPointerCapture(e.pointerId)
@@ -161,12 +163,13 @@ export default function ShoreEditor() {
           </span>
         )}
       </div>
-      <svg ref={svgRef} viewBox={`-10 -10 ${W + 20} ${H + 20}`} style={{ width: "100%", maxHeight: "calc(100vh - 8rem)", userSelect: "none", cursor: "crosshair" }}
-        onPointerDown={onBackgroundDown} onPointerMove={onMove} onPointerUp={onUp}>
+      <svg ref={svgRef} viewBox={`-10 -10 ${W + 20} ${H + 20}`} style={{ width: "100%", maxHeight: "calc(100vh - 8rem)", userSelect: "none", touchAction: "none", cursor: "crosshair" }}
+        onPointerDown={onBackgroundDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={onUp}
+        onDragStart={(e) => e.preventDefault()}>
         <rect className="bg" x={-10} y={-10} width={W + 20} height={H + 20} fill="#000" />
         {mode === "render" ? (
           <g style={{ pointerEvents: "none" }}>
-            <ShoreScene mesh={mesh} terrain={terrain} level={level} />
+            <ShoreScene mesh={mesh} terrain={terrain} level={level} wireframe />
           </g>
         ) : (
           <g style={{ pointerEvents: "none" }}>

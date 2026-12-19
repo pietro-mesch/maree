@@ -30,6 +30,7 @@ export function ShoreScene({
   level,
   wetLevel = level,
   edgeWidth = 1,
+  wireframe = false,
 }: {
   mesh: ShoreMeshFile
   terrain: Terrain
@@ -37,6 +38,8 @@ export function ShoreScene({
   wetLevel?: number
   /** Edge and waterline widths in screen px (strokes don't scale with the drawing). */
   edgeWidth?: number
+  /** Draw the triangle edges (the editor does; the finished drawing doesn't). */
+  wireframe?: boolean
 }) {
   const id = useId()
   const { width: W, height: H, horizon } = mesh
@@ -58,12 +61,13 @@ export function ShoreScene({
         <rect width={W} height={horizon} fill={colors.sky} />
         <rect y={horizon} width={W} height={H - horizon} fill={`url(#${id}sea)`} />
         {mesh.backdrop?.map((poly, i) => (
-          <polygon key={i} points={poly.join(" ")} fill={colors.wall} stroke={colors.edge} strokeWidth={edgeWidth} strokeOpacity={0.75} {...thin} />
+          <polygon key={i} points={poly.join(" ")} fill={colors.wall} {...(wireframe && { stroke: colors.edge, strokeWidth: edgeWidth, strokeOpacity: 0.75, ...thin })} />
         ))}
         <path d={frame.wet} fill={colors.wetSand} />
         <path d={frame.dry} fill={colors.sand} />
-        <path d={frame.walls} fill={colors.wall} />
-        <path d={frame.edges} fill="none" stroke={colors.edge} strokeWidth={edgeWidth} strokeOpacity={0.75} {...thin} />
+        {/* walls get a hairline of their own colour, hiding the seam where they meet the sand */}
+        <path d={frame.walls} fill={colors.wall} stroke={colors.wall} strokeWidth={0.75} {...thin} />
+        {wireframe && <path d={frame.edges} fill="none" stroke={colors.edge} strokeWidth={edgeWidth} strokeOpacity={0.75} {...thin} />}
         <path d={frame.shore} fill="none" stroke={colors.foam} strokeWidth={edgeWidth * 4} strokeOpacity={0.35} {...thin} />
         <path d={frame.shore} fill="none" stroke={colors.foam} strokeWidth={edgeWidth * 1.6} {...thin} />
       </g>
