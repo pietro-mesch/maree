@@ -29,8 +29,15 @@ export interface TideClock {
   level: (t: number) => number
   /** Highest level over the `span` hours before t. */
   recentMax: (t: number, span: number) => number
-  /** The real date and time of t. */
+  /** The real date and time of t: the record's own, so it jumps back at each loop. */
   date: (t: number) => Date
+  /**
+   * The date of t without the loop: carries on past the record's end. For the sky, which would
+   * otherwise jump at the seam (the loop is 384 days, not a year: the stars turn 18°). The time
+   * of day and the Moon's phase match `date` (384 days ≈ 13 lunar months); the season drifts by
+   * 19 days a loop.
+   */
+  skyDate: (t: number) => Date
 }
 
 const SEAM_HOURS = 48
@@ -67,6 +74,7 @@ export function makeTideClock(file: TideRecordFile): TideClock {
   }
   const t0 = Date.parse(file.start)
   const date = (t: number) => new Date(t0 + mod(t) * 3600e3)
+  const skyDate = (t: number) => new Date(t0 + t * 3600e3)
 
-  return { station: file.station, hours, level, recentMax, date }
+  return { station: file.station, hours, level, recentMax, date, skyDate }
 }

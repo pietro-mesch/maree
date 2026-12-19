@@ -78,7 +78,7 @@ export function ShoreTide() {
     [W, H, insets.left],
   )
   const { S, ox, oy } = layout
-  const sky = skyAt(date, SITE)
+  const sky = skyAt(clock.skyDate(t), SITE) // no jump when the record loops
   const bodies = placeBodies(sky, layout.projection, layout.rising)
   const palette = shorePalette(sky.sun.alt, bodies.skySun)
 
@@ -134,7 +134,7 @@ function daylightAt(h: number) {
   let a = lightCache.get(k)
   if (a === undefined) {
     if (lightCache.size > 5000) lightCache.clear()
-    a = 0.3 * daylight(sunLocal(clock.date(k / 4), SITE).alt * RAD)
+    a = 0.3 * daylight(sunLocal(clock.skyDate(k / 4), SITE).alt * RAD) // the sky's date, like the sky
     lightCache.set(k, a)
   }
   return a
